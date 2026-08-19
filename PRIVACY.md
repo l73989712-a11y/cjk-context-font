@@ -1,9 +1,9 @@
-# Privacy
+# Privacy Policy
 
-CJK Context Font 会在浏览器本地读取网页中的文字，以判断应使用的中日韩字体。
+CJK Context Font 1.0.0 performs language detection entirely inside the user's browser.
 
-- 识别完全在本地完成。
-- 不向任何服务器发送网页文字、浏览记录、诊断数据或站点规则。
-- 不包含广告、分析、遥测或远程代码。
-- 页面诊断统计只存在于当前标签页内存中，关闭或刷新标签页后消失。
-- “复制诊断报告”仅在用户点击按钮时写入剪贴板，报告只包含主机名和数值统计，不包含网页正文。
+The extension does not transmit webpage text, browsing history, personal dictionaries, site rules, diagnostic counters or font settings to any server. It contains no analytics, advertising, telemetry or remotely hosted executable code.
+
+The extension reads visible DOM text on HTTP and HTTPS pages solely to classify local language context and apply local CSS font families. The `storage` permission saves settings and rules; the `contextMenus` permission provides user-initiated correction commands.
+
+Exported backup and diagnostic files are created only when the user explicitly requests them and remain on the user's device unless the user chooses to share them.

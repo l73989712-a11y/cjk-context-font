@@ -45,12 +45,29 @@ const IDS = Object.keys(DEFAULTS);
 let localState = { siteRules: [], siteConfigs: {}, dictionaryEntries: [] };
 let lastPlaygroundReport = null;
 const Core = globalThis.CJKCFCore;
+const Config = globalThis.CJKCFConfig;
 
 function setStatus(message) {
   const status = document.getElementById("status");
   status.textContent = message;
   window.clearTimeout(setStatus.timeout);
   setStatus.timeout = window.setTimeout(() => { status.textContent = ""; }, 3500);
+}
+
+function initializeVersionLabels() {
+  const version = chrome.runtime.getManifest().version;
+  document.getElementById("versionBadge").textContent = `v${version}`;
+  document.getElementById("aboutVersion").textContent = version;
+}
+
+function downloadJson(payload, filename) {
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 function setForm(values) {
@@ -326,13 +343,7 @@ async function exportRules() {
     siteConfigs: localState.siteConfigs,
     dictionaryEntries: localState.dictionaryEntries
   };
-  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = "cjk-context-font-rules.json";
-  link.click();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  downloadJson(payload, "cjk-context-font-rules.json");
   setStatus("已导出站点规则。 ");
 }
 
@@ -377,6 +388,54 @@ ${term}`, {
   }
 }
 
+async function exportBackup() {
+  try {
+    const syncSettings = await chrome.storage.sync.get(DEFAULTS);
+    const payload = Config.createBackup({
+      extensionVersion: chrome.runtime.getManifest().version,
+      syncSettings,
+      localData: localState,
+      defaults: DEFAULTS
+    });
+    const date = new Date().toISOString().slice(0, 10);
+    downloadJson(payload, `cjk-context-font-backup-${date}.json`);
+    setStatus("已导出完整备份。");
+  } catch (error) {
+    setStatus(`导出失败：${error.message}`);
+  }
+}
+
+async function importBackup(file) {
+  try {
+    if (file.size > 2 * 1024 * 1024) throw new Error("备份文件超过 2 MB");
+    const parsed = Config.parseBackup(await file.text(), DEFAULTS);
+    const mode = document.getElementById("backupImportMode").value;
+    const nextLocal = mode === "merge"
+      ? Config.mergeLocalData(localState, parsed.localData)
+      : parsed.localData;
+    const message = mode === "merge"
+      ? "将合并备份中的配置、词典和规则。继续吗？"
+      : "这会替换当前字体设置、词典和站点规则。继续吗？";
+    if (!window.confirm(message)) return;
+    await Promise.all([
+      chrome.storage.sync.set(parsed.syncSettings),
+      chrome.storage.local.set(nextLocal)
+    ]);
+    await restore();
+    setStatus(`已恢复备份${parsed.metadata.extensionVersion ? `（来自 v${parsed.metadata.extensionVersion}）` : ""}。`);
+  } catch (error) {
+    setStatus(`导入失败：${error.message}`);
+  }
+}
+
+async function clearLocalData() {
+  if (!window.confirm("确定删除全部个人词典、站点规则和站点偏好吗？此操作无法撤销。")) return;
+  localState = { siteRules: [], siteConfigs: {}, dictionaryEntries: [] };
+  await chrome.storage.local.set(localState);
+  renderDictionary(); renderRules(); renderSiteConfigs();
+  setStatus("已清除个性化数据；字体与识别设置未更改。");
+}
+
 document.getElementById("addDictionary").addEventListener("click", addDictionaryEntry);
 document.getElementById("runPlayground").addEventListener("click", runPlayground);
 document.getElementById("copyPlaygroundReport").addEventListener("click", copyPlaygroundReport);
@@ -394,5 +453,15 @@ document.getElementById("importFile").addEventListener("change", event => {
   if (file) void importRules(file);
   event.target.value = "";
 });
+
+document.getElementById("exportBackup").addEventListener("click", exportBackup);
+document.getElementById("importBackup").addEventListener("click", () => document.getElementById("backupFile").click());
+document.getElementById("backupFile").addEventListener("change", event => {
+  const file = event.target.files?.[0];
+  if (file) void importBackup(file);
+  event.target.value = "";
+});
+document.getElementById("clearLocalData").addEventListener("click", clearLocalData);
+initializeVersionLabels();
 
 restore().catch(error => setStatus(`读取设置失败：${error.message}`));

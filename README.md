@@ -1,31 +1,41 @@
-# CJK Context Font 0.6.0
+# CJK Context Font 1.0.0
 
-按局部语境为中文、日文、繁体中文和韩文选择合适本地字体的 Chromium 扩展。识别完全在浏览器本地完成。
+[English](README.en.md)
 
-## 0.6.0
+一个按局部语言语境为中文、日文、繁体中文和韩文选择本地字体的 Chromium 扩展。
 
-- 新增保守、均衡和积极三档识别策略；
-- 宽泛的纯汉字 ACG 词只在标题语境中显著增加日文分数；
-- 中文句子里只有少量片假名时，不再把整句强制切成日文字体；
-- 识别结果增加文字系统密度、决策差值和来源信息；
-- 设置页增加八组实时字体预览；
-- 识别试验台支持模拟标题/正文语境；
-- 可复制结构化误判报告，方便提交 GitHub Issue；
-- 保持稳定 DOM 模式、ruby 保护和不联网默认值。
+- 完全本地识别，无遥测、广告或远程代码；
+- 默认使用稳定 DOM 模式，不拆分或替换网页文本节点；
+- 支持动态页面、个人词典、站点元素规则和站点级默认语言；
+- 跳过 `ruby`、`rt`、`rp` 与片假名注释脚本生成区域；
+- 提供可解释识别试验台、字体实时预览、完整配置备份和页面诊断；
+- CI 自动执行单元测试、动态页面回归测试、安装级测试、安全检查与打包。
 
 ## 安装
 
-1. 下载 Chromium 安装包并完整解压。
-2. 打开 `chrome://extensions`，启用开发者模式。
-3. 点击“加载未打包的扩展程序”。
-4. 选择直接包含 `manifest.json` 的解压文件夹。
-5. 刷新已有网页。
+1. 从 GitHub Releases 下载 `cjk-context-font-1.0.0-chromium.zip`；
+2. 完整解压；
+3. 打开 `chrome://extensions` 并启用开发者模式；
+4. 点击“加载未打包的扩展程序”；
+5. 选择直接包含 `manifest.json` 的解压目录。
 
-## 识别优先级
+## 为什么需要它
 
-临时手动标记 → 元素站点规则 → 个人词典 → 最近的网页 `lang` → 文字系统与语境评分 → 页面/浏览器语言回退。
+同一 Unicode 汉字在简体中文、繁体中文、日文和韩文字体中可能具有不同字形。网页若没有准确标记局部语言，浏览器通常只能使用页面级或系统级默认字体。本扩展在本地分析文字系统、上下文、标题语境、`lang`、个人词典和站点规则，再选择对应字体。
 
-纯汉字永远可能存在无法确定的情况。扩展的目标不是假装百分之百正确，而是在证据不足时保持克制，并让用户能够方便纠正。
+## 安全设计
+
+正式版默认值：
+
+```text
+稳定 DOM 模式          开启
+连续文本节点拆分       关闭
+自动写入 lang          关闭
+开放式 Shadow DOM      关闭
+注入所有 iframe        关闭
+```
+
+识别证据不足时，扩展可以保持不处理。纯汉字短串不可能总是被可靠地区分，因此个人词典和站点规则是正式设计的一部分，而不是临时补丁。
 
 ## 开发
 
@@ -40,19 +50,16 @@ npm run release:check
 npm run package
 ```
 
-- 架构：[`docs/architecture.md`](docs/architecture.md)
-- 识别模型：[`docs/detection.md`](docs/detection.md)
-- 性能：[`docs/performance.md`](docs/performance.md)
-- 测试：[`docs/testing.md`](docs/testing.md)
-- 发布：[`docs/releasing.md`](docs/releasing.md)
-- 隐私：[`PRIVACY.md`](PRIVACY.md)
-- 贡献：[`CONTRIBUTING.md`](CONTRIBUTING.md)
-- 安全：[`SECURITY.md`](SECURITY.md)
+- [架构](docs/architecture.md)
+- [识别模型](docs/detection.md)
+- [性能](docs/performance.md)
+- [测试](docs/testing.md)
+- [权限说明](docs/permissions.md)
+- [正式发布清单](docs/release-checklist.md)
+- [商店文案草案](docs/store-listing.md)
+- [隐私政策](PRIVACY.md)
+- [支持与问题报告](SUPPORT.md)
 
-## 隐私
+## 开源许可
 
-扩展不上传网页文本、浏览历史、词典或站点规则，不包含广告、分析或遥测。
-
-## License
-
-MIT
+MIT License。参见 [LICENSE](LICENSE)。

@@ -68,6 +68,7 @@ async function saveSiteConfig() {
 }
 
 async function initialize() {
+  document.getElementById("popupVersion").textContent = `v${chrome.runtime.getManifest().version}`;
   const global = await chrome.storage.sync.get({ enabled: true });
   enabled.checked = global.enabled;
 

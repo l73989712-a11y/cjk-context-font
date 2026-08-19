@@ -1,6 +1,6 @@
 {
   "name": "cjk-context-font",
-  "version": "0.6.0",
+  "version": "1.0.0",
   "private": false,
   "description": "Context-aware CJK font selection browser extension",
   "scripts": {

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.0
+
+- Reconstructed the v1.0.0 source tree from the verified Chromium installation artifact.
+
 ## 0.6.0
 
 - 增加保守、均衡、积极三档识别策略。

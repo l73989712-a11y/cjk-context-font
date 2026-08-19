@@ -19,15 +19,24 @@ MAPPING = {
     "styles/content.css": "content.css",
     "options/options.html": "options.html",
     "options/options.js": "options.js",
+    "options/config.js": "config.js",
     "popup/popup.html": "popup.html",
     "popup/popup.js": "popup.js",
     "styles/ui.css": "ui.css",
 }
+
+def copy_text(source, target):
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_bytes(source.read_bytes().replace(b"\r\n", b"\n"))
+
 for source, target in MAPPING.items():
     path = SRC / source
     if not path.is_file(): raise FileNotFoundError(path)
-    shutil.copy2(path, DEST / target)
+    copy_text(path, DEST / target)
 for name in ["README.md", "PRIVACY.md", "LICENSE"]:
-    shutil.copy2(ROOT / name, DEST / name)
+    copy_text(ROOT / name, DEST / name)
+(DEST / "icons").mkdir()
+for name in ["icon16.png", "icon32.png", "icon48.png", "icon128.png"]:
+    shutil.copy2(SRC / "icons" / name, DEST / "icons" / name)
 manifest = json.loads((DEST / "manifest.json").read_text(encoding="utf-8"))
 print(f"Built Chromium extension {manifest['version']} at {DEST}")

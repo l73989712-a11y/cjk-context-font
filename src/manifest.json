@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "CJK Context Font",
-  "version": "0.6.0",
-  "description": "按语境选择中日韩字体；可解释识别、标题语境评分、实时字体预览与稳定 DOM 模式。",
+  "version": "1.0.0",
+  "description": "按网页语境安全选择中日韩字体；本地识别、个人词典、站点规则与稳定 DOM 模式。",
   "permissions": [
     "storage",
     "contextMenus"
@@ -12,7 +12,11 @@
   },
   "action": {
     "default_title": "CJK Context Font",
-    "default_popup": "popup.html"
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png"
+    }
   },
   "options_page": "options.html",
   "content_scripts": [
@@ -35,5 +39,12 @@
       "run_at": "document_idle",
       "all_frames": false
     }
-  ]
+  ],
+  "short_name": "CJK Font",
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  }
 }
