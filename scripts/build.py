@@ -35,6 +35,13 @@ for source, target in MAPPING.items():
     copy_text(path, DEST / target)
 for name in ["README.md", "PRIVACY.md", "LICENSE"]:
     copy_text(ROOT / name, DEST / name)
+for name in ["README.en.md", "SUPPORT.md", "SECURITY.md", "CHANGELOG.md"]:
+    copy_text(ROOT / name, DEST / name)
+for name in [
+    "architecture.md", "detection.md", "performance.md", "testing.md",
+    "permissions.md", "release-checklist.md", "store-listing.md",
+]:
+    copy_text(ROOT / "docs" / name, DEST / "docs" / name)
 (DEST / "icons").mkdir()
 for name in ["icon16.png", "icon32.png", "icon48.png", "icon128.png"]:
     shutil.copy2(SRC / "icons" / name, DEST / "icons" / name)

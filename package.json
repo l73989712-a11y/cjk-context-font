@@ -6,7 +6,9 @@
   "scripts": {
     "build": "python scripts/build.py",
     "check": "node scripts/check.mjs",
+    "docs:check": "node scripts/docs_check.mjs",
     "test": "node --test tests/unit/*.test.cjs",
+    "test:package": "python tests/package_test.py",
     "test:e2e": "python tests/e2e/test_extension.py",
     "test:extension": "python tests/e2e/test_loaded_extension.py",
     "benchmark": "node scripts/benchmark.cjs",

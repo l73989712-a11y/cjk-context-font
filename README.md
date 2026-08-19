@@ -2,18 +2,18 @@
 
 [English](README.en.md)
 
-一个按局部语言语境为中文、日文、繁体中文和韩文选择本地字体的 Chromium 扩展。
+一个按局部语言语境为简体中文、繁体中文、日文和韩文选择本地字体的 Chromium Manifest V3 扩展。
 
 - 完全本地识别，无遥测、广告或远程代码；
 - 默认使用稳定 DOM 模式，不拆分或替换网页文本节点；
 - 支持动态页面、个人词典、站点元素规则和站点级默认语言；
 - 跳过 `ruby`、`rt`、`rp` 与片假名注释脚本生成区域；
 - 提供可解释识别试验台、字体实时预览、完整配置备份和页面诊断；
-- CI 自动执行单元测试、动态页面回归测试、安装级测试、安全检查与打包。
+- 完全在本地运行识别，不上传网页文字，也不使用遥测、广告或远程代码。
 
 ## 安装
 
-1. 从 GitHub Releases 下载 `cjk-context-font-1.0.0-chromium.zip`；
+1. 从 GitHub Releases 下载正式包 `cjk-context-font-1.0.0-chromium.zip`；
 2. 完整解压；
 3. 打开 `chrome://extensions` 并启用开发者模式；
 4. 点击“加载未打包的扩展程序”；
@@ -21,7 +21,7 @@
 
 ## 为什么需要它
 
-同一 Unicode 汉字在简体中文、繁体中文、日文和韩文字体中可能具有不同字形。网页若没有准确标记局部语言，浏览器通常只能使用页面级或系统级默认字体。本扩展在本地分析文字系统、上下文、标题语境、`lang`、个人词典和站点规则，再选择对应字体。
+同一 Unicode 汉字在简体中文、繁体中文、日文和韩文字体中可能具有不同字形。网页若没有准确标记局部语言，浏览器通常只能使用页面级或系统级默认字体。本扩展在本地分析文字系统、上下文、标题语境、`lang`、个人词典和站点规则，再选择对应字体。纯汉字短串缺少足够证据时不能保证百分之百识别；个人词典和站点规则是正式的纠错机制。
 
 ## 安全设计
 
@@ -41,14 +41,18 @@
 
 ```bash
 npm run check
+npm run docs:check
 npm test
 npm run build
 npm run test:e2e
 npm run test:extension
 npm run benchmark
 npm run release:check
+npm run test:package
 npm run package
 ```
+
+`npm run package` 只在 `dist/` 生成两个正式包：`cjk-context-font-1.0.0-chromium.zip` 和 `cjk-context-font-1.0.0-source.zip`，不会创建仓库父目录便利副本。
 
 - [架构](docs/architecture.md)
 - [识别模型](docs/detection.md)

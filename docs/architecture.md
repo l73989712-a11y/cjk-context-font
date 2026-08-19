@@ -11,8 +11,9 @@ The unpacked Chromium build is flat because browser extension manifests are easi
 - `dev-overlay.js`: optional numeric-only developer overlay.
 - `content.js`: DOM scanning, stable application, MutationObserver and page messaging.
 - `background.js`: context menus and persisted rules.
+- `options/config.js`: local/sync setting defaults, sanitization, dictionary and site-rule merging, and backup parsing.
 
-`scripts/build.py` copies source files into `dist/chromium/`; it does not download or generate remote code.
+`scripts/build.py` copies source files into `dist/chromium/`, including the explicit icon set and user-facing documentation. `scripts/package.py` then creates deterministic Chromium and source ZIPs under `dist/`; it does not download or generate remote code.
 
 ## Stability boundary
 

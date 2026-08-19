@@ -1,0 +1,66 @@
+from __future__ import annotations
+
+import hashlib
+import json
+import subprocess
+import sys
+import unittest
+import zipfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+DIST = ROOT / "dist"
+
+
+class PackageTest(unittest.TestCase):
+    def package(self) -> tuple[Path, Path, dict[str, str]]:
+        subprocess.run([sys.executable, str(ROOT / "scripts" / "package.py")], cwd=ROOT, check=True)
+        manifest = json.loads((ROOT / "src" / "manifest.json").read_text(encoding="utf-8"))
+        paths = (
+            DIST / f"cjk-context-font-{manifest['version']}-chromium.zip",
+            DIST / f"cjk-context-font-{manifest['version']}-source.zip",
+        )
+        return (*paths, {str(path): hashlib.sha256(path.read_bytes()).hexdigest() for path in paths})
+
+    def git_status(self) -> str:
+        return subprocess.run(
+            ["git", "status", "--porcelain"], cwd=ROOT, check=True,
+            capture_output=True, text=True,
+        ).stdout
+
+    def inspect(self, path: Path) -> list[str]:
+        with zipfile.ZipFile(path) as archive:
+            names = archive.namelist()
+            for name in names:
+                self.assertFalse(name.startswith("/"))
+                self.assertNotIn("\\", name)
+                self.assertFalse(any(part in ("", ".", "..") for part in Path(name).parts))
+                self.assertFalse(any(bad in name.split("/") for bad in (".git", "dist", "node_modules", "__pycache__")))
+                self.assertFalse(name.endswith((".pyc", ".zip")))
+            return names
+
+    def test_formal_archives_are_safe_and_deterministic(self):
+        before = self.git_status()
+        runtime, source, first = self.package()
+        self.assertEqual(runtime.parent, DIST)
+        self.assertEqual(source.parent, DIST)
+        self.assertEqual(sorted(DIST.glob("*.zip")), sorted((runtime, source)))
+        runtime_names = self.inspect(runtime)
+        source_names = self.inspect(source)
+        self.assertIn("manifest.json", runtime_names)
+        for required in ("README.md", "README.en.md", "PRIVACY.md", "SUPPORT.md", "SECURITY.md", "CHANGELOG.md", "docs/permissions.md"):
+            self.assertIn(required, runtime_names)
+        version = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))["version"]
+        prefix = f"cjk-context-font-{version}/"
+        self.assertTrue(source_names)
+        self.assertTrue(all(name.startswith(prefix) for name in source_names))
+        self.assertNotIn("dist/", "\n".join(source_names))
+        _, _, second = self.package()
+        self.assertEqual(first, second)
+        self.assertEqual(before, self.git_status())
+        self.assertFalse((ROOT.parent / f"cjk-context-font-{version}.zip").exists())
+        self.assertFalse((ROOT.parent / f"cjk-context-font-{version}-source.zip").exists())
+
+
+if __name__ == "__main__":
+    unittest.main()

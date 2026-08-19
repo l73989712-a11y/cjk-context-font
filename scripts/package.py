@@ -1,5 +1,5 @@
 from pathlib import Path
-import json, shutil, subprocess, sys, zipfile
+import json, subprocess, sys, zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 subprocess.run([sys.executable, str(ROOT / "scripts" / "build.py")], check=True)
@@ -8,23 +8,33 @@ version = manifest["version"]
 DIST = ROOT / "dist"
 RUNTIME = DIST / "chromium"
 
+for archive in DIST.glob("*.zip"):
+    archive.unlink()
+
 runtime_zip = DIST / f"cjk-context-font-{version}-chromium.zip"
-if runtime_zip.exists(): runtime_zip.unlink()
-with zipfile.ZipFile(runtime_zip, "w", zipfile.ZIP_DEFLATED) as archive:
-    for path in sorted(RUNTIME.rglob("*")):
-        if path.is_file(): archive.write(path, path.relative_to(RUNTIME))
-
 source_zip = DIST / f"cjk-context-font-{version}-source.zip"
-if source_zip.exists(): source_zip.unlink()
-exclude_parts = {".git", ".tmp-playwright-profile", "__pycache__", "dist", "node_modules"}
-with zipfile.ZipFile(source_zip, "w", zipfile.ZIP_DEFLATED) as archive:
-    for path in sorted(ROOT.rglob("*")):
-        if not path.is_file() or any(part in exclude_parts for part in path.relative_to(ROOT).parts):
-            continue
-        archive.write(path, Path(ROOT.name) / path.relative_to(ROOT))
 
-convenience = ROOT.parent / f"cjk-context-font-{version}.zip"
-source_convenience = ROOT.parent / f"cjk-context-font-{version}-source.zip"
-shutil.copy2(runtime_zip, convenience)
-shutil.copy2(source_zip, source_convenience)
-print(runtime_zip); print(source_zip); print(convenience); print(source_convenience)
+FIXED_DATE = (2020, 1, 1, 0, 0, 0)
+
+def add_file(archive: zipfile.ZipFile, path: Path, arcname: Path) -> None:
+    info = zipfile.ZipInfo(arcname.as_posix(), FIXED_DATE)
+    info.compress_type = zipfile.ZIP_DEFLATED
+    info.create_system = 3
+    info.external_attr = 0o100644 << 16
+    archive.writestr(info, path.read_bytes())
+
+with zipfile.ZipFile(runtime_zip, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as archive:
+    for path in sorted((p for p in RUNTIME.rglob("*") if p.is_file()), key=lambda p: p.relative_to(RUNTIME).as_posix()):
+        add_file(archive, path, path.relative_to(RUNTIME))
+
+exclude_parts = {".git", ".tmp-playwright-profile", "__pycache__", "dist", "node_modules", ".pytest_cache"}
+exclude_suffixes = {".zip", ".pyc"}
+top = Path(f"cjk-context-font-{version}")
+with zipfile.ZipFile(source_zip, "w", zipfile.ZIP_DEFLATED) as archive:
+    for path in sorted(ROOT.rglob("*"), key=lambda p: p.relative_to(ROOT).as_posix()):
+        relative = path.relative_to(ROOT)
+        if (not path.is_file() or any(part in exclude_parts for part in relative.parts)
+                or path.suffix.lower() in exclude_suffixes):
+            continue
+        add_file(archive, path, top / relative)
+print(runtime_zip); print(source_zip)

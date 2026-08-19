@@ -2,7 +2,10 @@
 
 ## 1.0.0
 
-- Reconstructed the v1.0.0 source tree from the verified Chromium installation artifact.
+- 增加配置备份导入导出、设置数据清理、上限和合并。
+- 增加完整图标集及 popup/options 发布界面和文档包装。
+- 从已验证的 Chromium 安装成品重建完整源码树。
+- 不改变 v0.6.0 识别核心和 DOM 处理逻辑。
 
 ## 0.6.0
 
@@ -23,8 +26,6 @@
 - Added real unpacked-extension Playwright test and benchmark script.
 - Added tag-triggered GitHub Release workflow.
 - Preserved safe DOM defaults and ruby/annotation-script protection.
-
-# Changelog
 
 ## 0.4.0
 
