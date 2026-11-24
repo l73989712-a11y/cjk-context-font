@@ -105,6 +105,38 @@ def css_and_dom_snapshot(page: Page) -> dict[str, Any]:
         """() => {
           const applied = [...document.querySelectorAll('[data-cjkcf-applied="1"]')];
           const wrappers = [...document.querySelectorAll('[data-cjkcf-wrapper="1"]')];
+          const cjkPattern = /[\u3400-\u4dbf\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af]/u;
+          const excludedTags = new Set([
+            "SCRIPT", "STYLE", "NOSCRIPT", "TEXTAREA", "INPUT", "SELECT", "OPTION",
+            "CODE", "PRE", "KBD", "SAMP", "SVG", "MATH", "CANVAS", "IFRAME",
+            "OBJECT", "EMBED", "RUBY", "RT", "RP", "TEMPLATE"
+          ]);
+          const candidateNodes = [];
+          const walker = document.createTreeWalker(document.body || document, NodeFilter.SHOW_TEXT);
+          while (walker.nextNode()) {
+            const node = walker.currentNode;
+            const parent = node.parentElement;
+            const text = node.nodeValue || "";
+            if (!parent || !cjkPattern.test(text)) continue;
+            const style = getComputedStyle(parent);
+            const excluded = excludedTags.has(parent.tagName) || Boolean(parent.closest(
+              "[hidden],[aria-hidden='true'],[contenteditable='true'],ruby,rt,rp,script,style,pre,code"
+            ));
+            const visible = !excluded && style.display !== "none" && style.visibility !== "hidden" &&
+              parent.getClientRects().length > 0;
+            candidateNodes.push({
+              text: text.slice(0, 160),
+              chars: [...text].filter(char => cjkPattern.test(char)).length,
+              visible,
+              excluded,
+              covered: Boolean(parent.closest('[data-cjkcf-applied="1"]')),
+              tag: parent.tagName,
+              id: parent.id || null
+            });
+          }
+          const visibleCandidates = candidateNodes.filter(item => item.visible);
+          const coveredCandidates = visibleCandidates.filter(item => item.covered);
+          const excludedCandidates = candidateNodes.filter(item => item.excluded);
           const classes = {};
           for (const element of applied) {
             for (const name of element.classList) {
@@ -133,8 +165,15 @@ def css_and_dom_snapshot(page: Page) -> dict[str, Any]:
             appliedCount: applied.length,
             wrapperCount: wrappers.length,
             classes,
-            complexElementSkips: document.querySelectorAll('[data-cjkcf-applied="1"]')
-              .length === 0 ? null : null,
+            coverage: {
+              candidateTextNodes: candidateNodes.length,
+              visibleCandidateTextNodes: visibleCandidates.length,
+              coveredCandidateTextNodes: coveredCandidates.length,
+              excludedCandidateTextNodes: excludedCandidates.length,
+              candidateCharacters: visibleCandidates.reduce((sum, item) => sum + item.chars, 0),
+              coveredCharacters: coveredCandidates.reduce((sum, item) => sum + item.chars, 0),
+              samples: candidateNodes.slice(0, 30)
+            },
             sample,
             title: document.title,
             textLength: (document.body?.innerText || "").length,
@@ -168,6 +207,23 @@ def cdp_platform_fonts(page: Page, selector: str) -> dict[str, Any]:
             pass
 
 
+def cdp_dynamic_sample_selectors(page: Page, limit: int = 12) -> list[dict[str, Any]]:
+    return page.evaluate(
+        """limit => [...document.querySelectorAll('[data-cjkcf-applied="1"]')]
+          .slice(0, limit)
+          .map((element, index) => {
+            const selector = `[data-cjkcf-r2-sample="${index}"]`;
+            element.setAttribute('data-cjkcf-r2-sample', String(index));
+            return {selector, text: (element.textContent || '').slice(0, 160), tag: element.tagName};
+          })""",
+        limit,
+    )
+
+
+def clear_cdp_dynamic_samples(page: Page) -> None:
+    page.evaluate("""() => document.querySelectorAll('[data-cjkcf-r2-sample]').forEach(element => element.removeAttribute('data-cjkcf-r2-sample'))""")
+
+
 def capture_page(page: Page, output: Path, label: str, url: str, public: bool) -> dict[str, Any]:
     events: list[str] = []
     page.on("console", lambda message: events.append(f"console:{message.type}:{message.text}"))
@@ -187,10 +243,14 @@ def capture_page(page: Page, output: Path, label: str, url: str, public: bool) -
             else "PASS"
         )
         result["diagnostics"] = local_diagnostics(page)
+        fixed_selectors = ["#ja", "#zh", "#hant", "#video-title", "#title", "h1", "body"]
+        dynamic_samples = cdp_dynamic_sample_selectors(page)
         result["cdpFonts"] = [
-            cdp_platform_fonts(page, selector)
-            for selector in ("#ja", "#zh", "#video-title", "h1", "body")
+            {**cdp_platform_fonts(page, sample["selector"]), **sample}
+            for sample in dynamic_samples
         ]
+        result["cdpFonts"] += [cdp_platform_fonts(page, selector) for selector in fixed_selectors]
+        clear_cdp_dynamic_samples(page)
         result["status"] = "PASS"
         try:
             page.screenshot(path=str(output / f"{label}.png"), full_page=True, timeout=8_000)

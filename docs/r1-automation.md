@@ -14,6 +14,8 @@ python tests/e2e/r1_harness.py --public
 
 R1 实际使用的是一个临时持久化 profile，并通过 `--disable-extensions-except` 和 `--load-extension` 加载 `dist/chromium`。它不会读取日常 Chrome profile、Cookie 或登录状态。
 
+R2 的负向质量门禁可以通过 `npm run test:r2:gates` 运行。它验证缺少业务内容、空 CDP 字体数组、导航阻塞和 wrapper 都不能被报告为完整 PASS。
+
 ## 本地验收
 
 本地页面 `tests/fixtures/dynamic.html` 覆盖日文、简体中文、繁体中文、纯汉字歧义、嵌套 DOM、Ruby 和动态内容。访问 URL 会带 `cjkcf_test=1`，扩展只在 loopback 页面上发布诊断计数器。报告同时记录：

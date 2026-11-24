@@ -62,6 +62,8 @@ npm run package
 - [性能](docs/performance.md)
 - [测试](docs/testing.md)
 - [R1 自动化验收](docs/r1-automation.md)
+- [R2 自动化质量门禁](docs/r2-quality-gates.md)
+- [R2 自动化质量门禁](docs/r2-quality-gates.md)
 - [权限说明](docs/permissions.md)
 - [正式发布清单](docs/release-checklist.md)
 - [商店文案草案](docs/store-listing.md)
