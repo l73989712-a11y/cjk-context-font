@@ -129,6 +129,16 @@ def local_expected(page: Any) -> dict[str, Any]:
           ja: document.querySelector('#ja')?.classList.contains('cjkcf-ja') === true,
           zh: document.querySelector('#zh')?.classList.contains('cjkcf-zh-hans') === true,
           hant: document.querySelector('#hant')?.classList.contains('cjkcf-zh-hant') === true,
+          nicoWbr: document.querySelector('#nico-wbr')?.classList.contains('cjkcf-ja') === true,
+          nicoKana: document.querySelector('#nico-kana')?.classList.contains('cjkcf-ja') === true,
+          complexApplied: document.querySelector('#complex')?.dataset.cjkcfApplied === '1',
+          complexLanguage: document.querySelector('#complex')?.dataset.cjkcfLanguage || null,
+          complexReason: document.querySelector('#complex')?.dataset.cjkcfReason || null,
+          complexChildren: [...(document.querySelector('#complex')?.childNodes || [])].map(node => ({
+            text: node.textContent || '', tag: node.nodeType === Node.ELEMENT_NODE ? node.tagName : '#text',
+            language: node.nodeType === Node.ELEMENT_NODE ? node.dataset.cjkcfLanguage || null : null,
+            reason: node.nodeType === Node.ELEMENT_NODE ? node.dataset.cjkcfReason || null : null,
+          })),
           rubyApplied: document.querySelectorAll('#ruby [data-cjkcf-applied="1"]').length,
           rubyWrappers: document.querySelectorAll('#ruby [data-cjkcf-wrapper="1"]').length,
           wrappers: document.querySelectorAll('[data-cjkcf-wrapper="1"]').length,
@@ -163,7 +173,7 @@ def _cdp_font_assertions(cdp: list[dict[str, Any]]) -> dict[str, Any]:
 def local_quality(page: Any, initial: dict[str, Any], final: dict[str, Any], initial_diag: dict[str, Any] | None, final_diag: dict[str, Any] | None, visual: dict[str, Any], cdp: list[dict[str, Any]]) -> dict[str, Any]:
     cdp_checks = _cdp_font_assertions(cdp)
     cdp_ok = all(check["valid"] for check in cdp_checks.values())
-    l1_ok = all(initial.get(key) is True for key in ("ja", "zh", "hant"))
+    l1_ok = all(initial.get(key) is True for key in ("ja", "zh", "hant", "nicoWbr", "nicoKana")) and initial.get("complexApplied") is not True
     css_expected = {
         "jaFont": LOCAL_ALLOWED_FONTS["#ja"],
         "zhFont": LOCAL_ALLOWED_FONTS["#zh"],

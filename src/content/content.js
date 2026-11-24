@@ -298,6 +298,76 @@
     return languages.size > 1;
   }
 
+  // Stable mode may safely style an element containing transparent inline
+  // children (for example a <wbr> or a navigation span) when all CJK-bearing
+  // descendants agree on one language. This keeps the DOM tree intact while
+  // avoiding the old all-or-nothing skip for harmless child elements.
+  function classifySafeDomContainer(parent) {
+    if (!parent || !parent.querySelectorAll) return null;
+    diagnostics.increment("complexContainerAttempts");
+    const combinedText = parent.textContent ?? "";
+    if (!RE.cjk.test(combinedText)) {
+      diagnostics.increment("complexContainerRejected");
+      return null;
+    }
+    const combined = classifyText(combinedText, parent);
+    if (!combined) {
+      diagnostics.increment("complexContainerRejected");
+      return null;
+    }
+
+    // A nested element carrying CJK text can own a different style or
+    // language. Keep the stable-mode escape hatch limited to transparent
+    // layout nodes such as <wbr>/<br>; rich children remain protected.
+    for (const child of parent.querySelectorAll("*")) {
+      if (child.tagName === "WBR" || child.tagName === "BR") continue;
+      if (RE.cjk.test(child.textContent ?? "")) {
+        diagnostics.increment("complexContainerRejected");
+        return null;
+      }
+    }
+
+    const walker = document.createTreeWalker(parent, NodeFilter.SHOW_TEXT);
+    const childResults = [];
+    let unclassifiedRisk = false;
+    while (walker.nextNode()) {
+      const node = walker.currentNode;
+      const owner = node.parentElement;
+      const text = node.nodeValue ?? "";
+      if (!owner || !RE.cjk.test(text)) continue;
+      if (SKIP_TAGS.has(owner.tagName) || isProtectedMutationArea(owner)) {
+        diagnostics.increment("complexContainerRejected");
+        return null;
+      }
+      const result = classifyText(text, owner);
+      if (result) childResults.push(result);
+      else {
+        const hanCount = (text.match(/[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/gu) || []).length;
+        const kanaCount = (text.match(/[\u3040-\u30ff\u31f0-\u31ff\uff66-\uff9d]/gu) || []).length;
+        if (hanCount > 2 || kanaCount > 0) unclassifiedRisk = true;
+      }
+    }
+
+    if (unclassifiedRisk) {
+      diagnostics.increment("complexContainerRejected");
+      return null;
+    }
+
+    const conflicts = childResults.filter(result => result.language !== combined.language);
+    const weakPureHanConflicts = conflicts.length > 0 &&
+      combined.language === "ja" &&
+      combined.reason === "kana-or-japanese-mark" &&
+      conflicts.every(result =>
+        result.reason === "document-lang" &&
+        Number(result.scriptStats?.han ?? 0) <= 2
+      );
+    if (conflicts.length > 0 && !weakPureHanConflicts) {
+      diagnostics.increment("complexContainerLanguageConflict");
+      return null;
+    }
+    return combined;
+  }
+
   function processTextNode(textNode) {
     diagnostics.increment("textNodesSeen");
     if (cleaning || !settings.enabled || siteConfig.enabled === false || !textNode.isConnected) {
@@ -331,7 +401,14 @@
         parent.firstChild === textNode;
 
       if (!onlyChildIsText) {
-        diagnostics.increment("complexElementSkips");
+        const safeResult = classifySafeDomContainer(parent);
+        if (!safeResult) {
+          diagnostics.increment("complexElementSkips");
+          return;
+        }
+        diagnostics.increment("complexElementsHandled");
+        diagnostics.increment("textNodesProcessed");
+        applyClassification(parent, safeResult, isSerif(parent), true);
         return;
       }
 

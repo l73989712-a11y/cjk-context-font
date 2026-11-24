@@ -40,7 +40,8 @@ def valid_cdp():
 
 def valid_inputs():
     initial = {
-        "ja": True, "zh": True, "hant": True, "dynamicCount": 4,
+        "ja": True, "zh": True, "hant": True, "nicoWbr": True, "nicoKana": True,
+        "complexApplied": False, "dynamicCount": 4,
         "jaFont": '"Noto Sans JP", sans-serif',
         "zhFont": '"Microsoft YaHei UI", sans-serif',
         "hantFont": '"Microsoft JhengHei UI", sans-serif',
