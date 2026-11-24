@@ -224,12 +224,42 @@ def clear_cdp_dynamic_samples(page: Page) -> None:
     page.evaluate("""() => document.querySelectorAll('[data-cjkcf-r2-sample]').forEach(element => element.removeAttribute('data-cjkcf-r2-sample'))""")
 
 
+def business_content_probe(page: Any, label: str) -> dict[str, Any]:
+    """Collect business-content evidence independently of extension markers."""
+    selector_groups = {
+        "youtube-search": ["ytd-video-renderer", "#video-title"],
+        "youtube-watch": ["#title", "#description", "#comments"],
+        "bilibili-search": [".bili-video-card", ".bili-video-card__info--tit"],
+        "bilibili-video": ["h1", ".video-title", ".video-desc", ".reply-list"],
+        "niconico-search": ["h1", "[data-testid]", "main"],
+        "wikipedia-zh": ["h1", "#mw-content-text"],
+        "wikipedia-ja": ["h1", "#mw-content-text"],
+    }
+    selectors = selector_groups.get(label, ["body"])
+    counts = {selector: page.locator(selector).count() for selector in selectors}
+    body_text_length = page.evaluate("() => (document.body?.innerText || '').length")
+    target_region_present = any(value > 0 for value in counts.values())
+    text_rendered = body_text_length >= 20
+    return {
+        "pageLoaded": True,
+        "targetRegionPresent": target_region_present,
+        "textRendered": text_rendered,
+        "status": "PASS" if target_region_present and text_rendered else "UNKNOWN",
+        "selectors": counts,
+        "bodyTextLength": body_text_length,
+    }
+
+
 def capture_page(page: Page, output: Path, label: str, url: str, public: bool) -> dict[str, Any]:
     events: list[str] = []
     page.on("console", lambda message: events.append(f"console:{message.type}:{message.text}"))
     page.on("pageerror", lambda error: events.append(f"pageerror:{error}"))
     page.on("requestfailed", lambda request: events.append(f"requestfailed:{request.url}:{request.failure}"))
-    result: dict[str, Any] = {"label": label, "url": url, "public": public, "status": "UNKNOWN"}
+    result: dict[str, Any] = {
+        "label": label, "url": url, "public": public, "status": "UNKNOWN",
+        "screenshotCapture": "UNKNOWN", "comparability": "UNKNOWN",
+        "visualReview": "UNKNOWN", "visualQuality": "UNKNOWN",
+    }
     try:
         response = page.goto(url, wait_until="domcontentloaded", timeout=30_000)
         result["httpStatus"] = response.status if response else None
@@ -237,11 +267,11 @@ def capture_page(page: Page, output: Path, label: str, url: str, public: bool) -
         page.evaluate("window.scrollTo(0, Math.min(document.body.scrollHeight, innerHeight * 1.5))")
         page.wait_for_timeout(1_000)
         result["dom"] = css_and_dom_snapshot(page)
-        result["contentEvidence"] = (
-            "DEGRADED"
-            if public and (result["dom"]["textLength"] < 20 or result["dom"]["appliedCount"] <= 1)
-            else "PASS"
-        )
+        if public:
+            result["businessContent"] = business_content_probe(page, label)
+            result["contentEvidence"] = result["businessContent"]["status"]
+        else:
+            result["contentEvidence"] = "PASS"
         result["diagnostics"] = local_diagnostics(page)
         fixed_selectors = ["#ja", "#zh", "#hant", "#video-title", "#title", "h1", "body"]
         dynamic_samples = cdp_dynamic_sample_selectors(page)
@@ -255,8 +285,10 @@ def capture_page(page: Page, output: Path, label: str, url: str, public: bool) -
         try:
             page.screenshot(path=str(output / f"{label}.png"), full_page=True, timeout=8_000)
             result["visualEvidence"] = "PASS"
+            result["screenshotCapture"] = "PASS"
         except Exception as screenshot_error:
             result["visualEvidence"] = "BLOCKED"
+            result["screenshotCapture"] = "BLOCKED"
             result["screenshotError"] = repr(screenshot_error)
     except Exception as exc:
         result["status"] = "BLOCKED" if public else "FAIL"

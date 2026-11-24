@@ -35,6 +35,22 @@ from r1_harness import (
 
 ROOT = Path(__file__).resolve().parents[2]
 
+QUALITY_STATUSES = {"PASS", "FAIL", "BLOCKED", "SKIPPED", "UNKNOWN", "NOT_APPLICABLE"}
+LOCAL_EXPECTED_LANGUAGES = {
+    "#ja": "ja",
+    "#zh": "zh-Hans",
+    "#hant": "zh-Hant",
+}
+LOCAL_ALLOWED_FONTS = {
+    "#ja": {"Noto Sans JP", "Noto Sans CJK JP", "Yu Gothic UI", "Yu Gothic", "Meiryo"},
+    "#zh": {"Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans CJK SC", "Source Han Sans SC"},
+    "#hant": {"Microsoft JhengHei UI", "Microsoft JhengHei", "Noto Sans CJK TC", "Source Han Sans TC"},
+    "#dynamic p": {
+        "Noto Sans JP", "Noto Sans CJK JP", "Yu Gothic UI", "Yu Gothic", "Meiryo",
+        "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans CJK SC", "Source Han Sans SC",
+    },
+}
+
 R2_PUBLIC_CASES = [
     ("youtube-search", "https://www.youtube.com/results?search_query=%E6%97%A5%E6%9C%AC%E8%AA%9E"),
     ("youtube-watch", "https://www.youtube.com/watch?v=dQw4w9WgXcQ"),
@@ -77,7 +93,13 @@ def sha256(path: Path) -> str:
 
 
 def screenshot_pair(page: Any, output: Path, prefix: str) -> dict[str, Any]:
-    result: dict[str, Any] = {"status": "UNKNOWN", "comparable": True}
+    result: dict[str, Any] = {
+        "status": "UNKNOWN",
+        "screenshotCapture": "UNKNOWN",
+        "comparability": "UNKNOWN",
+        "visualReview": "UNKNOWN",
+        "visualQuality": "UNKNOWN",
+    }
     paths = {
         "full": output / f"{prefix}-full.png",
         "ja": output / f"{prefix}-ja.png",
@@ -89,9 +111,11 @@ def screenshot_pair(page: Any, output: Path, prefix: str) -> dict[str, Any]:
         page.locator("#zh").screenshot(path=str(paths["zh"]), timeout=8_000)
     except Exception as exc:
         result["status"] = "BLOCKED"
+        result["screenshotCapture"] = "BLOCKED"
         result["error"] = repr(exc)
         return result
     result["status"] = "PASS"
+    result["screenshotCapture"] = "PASS"
     result["viewport"] = page.viewport_size
     result["deviceScaleFactor"] = 1
     result["files"] = {key: str(path) for key, path in paths.items()}
@@ -112,20 +136,54 @@ def local_expected(page: Any) -> dict[str, Any]:
           dynamicCount: document.querySelectorAll('#dynamic p').length,
           jaFont: getComputedStyle(document.querySelector('#ja')).fontFamily,
           zhFont: getComputedStyle(document.querySelector('#zh')).fontFamily,
+          hantFont: getComputedStyle(document.querySelector('#hant')).fontFamily,
         })"""
     )
 
 
+def _cdp_font_assertions(cdp: list[dict[str, Any]]) -> dict[str, Any]:
+    by_selector = {item.get("selector"): item for item in cdp if item.get("selector")}
+    checks: dict[str, Any] = {}
+    for selector, allowed in LOCAL_ALLOWED_FONTS.items():
+        item = by_selector.get(selector)
+        fonts = item.get("fonts", []) if item else []
+        families = {font.get("familyName") for font in fonts if font.get("familyName")}
+        glyphs = sum(int(font.get("glyphCount", 0) or 0) for font in fonts)
+        checks[selector] = {
+            "present": item is not None,
+            "status": item.get("status") if item else "missing",
+            "families": sorted(families),
+            "glyphCount": glyphs,
+            "familyAllowed": bool(families & allowed),
+            "valid": bool(item and item.get("status") == "ok" and fonts and glyphs > 0 and families & allowed),
+        }
+    return checks
+
+
 def local_quality(page: Any, initial: dict[str, Any], final: dict[str, Any], initial_diag: dict[str, Any] | None, final_diag: dict[str, Any] | None, visual: dict[str, Any], cdp: list[dict[str, Any]]) -> dict[str, Any]:
-    fonts_ok = all(any(font.get("glyphCount", 0) > 0 for font in item.get("fonts", [])) for item in cdp if item.get("selector") in {"#ja", "#zh"})
+    cdp_checks = _cdp_font_assertions(cdp)
+    cdp_ok = all(check["valid"] for check in cdp_checks.values())
+    l1_ok = all(initial.get(key) is True for key in ("ja", "zh", "hant"))
+    css_expected = {
+        "jaFont": LOCAL_ALLOWED_FONTS["#ja"],
+        "zhFont": LOCAL_ALLOWED_FONTS["#zh"],
+        "hantFont": LOCAL_ALLOWED_FONTS["#hant"],
+    }
+    css_checks = {
+        key: bool(initial.get(key) and any(font.lower() in initial[key].lower() for font in allowed))
+        for key, allowed in css_expected.items()
+    }
+    l2_ok = all(css_checks.values())
+    visual_capture = visual.get("screenshotCapture", "UNKNOWN")
+    comparable = visual.get("comparability", "UNKNOWN")
     statuses = {
         "execution": "PASS",
         "extension": "PASS" if page.locator("html").get_attribute("data-cjkcf-enabled") == "true" else "FAIL",
         "content": "PASS" if initial.get("dynamicCount", 0) >= 4 else "FAIL",
-        "L1": "PASS" if initial.get("ja") and initial.get("zh") and initial.get("hant") else "FAIL",
-        "L2": "PASS" if initial.get("jaFont") and initial.get("zhFont") else "FAIL",
-        "L3": "PASS" if fonts_ok else "FAIL",
-        "L4": visual.get("status", "UNKNOWN"),
+        "L1": "PASS" if l1_ok else "FAIL",
+        "L2": "PASS" if l2_ok else "FAIL",
+        "L3": "PASS" if cdp_ok else "FAIL",
+        "L4": "PASS" if visual_capture == "PASS" and comparable == "PASS" else ("BLOCKED" if visual_capture == "BLOCKED" else "UNKNOWN"),
         "stability": "PASS" if final.get("wrappers", 0) == 0 and final.get("rubyWrappers", 0) == 0 else "FAIL",
     }
     dynamic_ok = final.get("dynamicApplied", 0) >= max(100, final.get("dynamicCount", 0) - 20)
@@ -144,6 +202,9 @@ def local_quality(page: Any, initial: dict[str, Any], final: dict[str, Any], ini
             "initialDiagnostics": initial_diag,
             "finalDiagnostics": final_diag,
             "cdp": cdp,
+            "cdpChecks": cdp_checks,
+            "cssChecks": css_checks,
+            "visualReview": visual.get("visualReview", "UNKNOWN"),
         },
     }
 
@@ -187,10 +248,14 @@ def run_local(output: Path) -> dict[str, Any]:
                 cdp = [cdp_platform_fonts(page, selector) for selector in ("#ja", "#zh", "#hant", "#dynamic p")]
                 visual = {
                     "status": "PASS" if baseline_visual.get("status") == "PASS" and on_visual.get("status") == "PASS" else "BLOCKED",
+                    "screenshotCapture": "PASS" if baseline_visual.get("screenshotCapture") == "PASS" and on_visual.get("screenshotCapture") == "PASS" else "BLOCKED",
                     "baseline": baseline_visual,
                     "enabled": on_visual,
-                    "comparable": baseline_visual.get("viewport") == on_visual.get("viewport") and baseline_visual.get("deviceScaleFactor") == on_visual.get("deviceScaleFactor"),
+                    "comparability": "PASS" if baseline_visual.get("viewport") == on_visual.get("viewport") and baseline_visual.get("deviceScaleFactor") == on_visual.get("deviceScaleFactor") else "FAIL",
+                    "visualReview": "UNKNOWN",
+                    "visualQuality": "UNKNOWN",
                 }
+                visual["comparable"] = visual["comparability"] == "PASS"
                 quality = local_quality(page, initial, final, initial_diag, final_diag, visual, cdp)
                 result.update({
                     "status": quality["overall"],
@@ -216,14 +281,21 @@ def run_local(output: Path) -> dict[str, Any]:
 def public_quality(raw: dict[str, Any]) -> dict[str, Any]:
     dom = raw.get("dom") or {}
     fonts = [font for item in raw.get("cdpFonts", []) for font in item.get("fonts", [])]
+    evidence = raw.get("qualityEvidence") or {}
+    visual = raw.get("visual") or {
+        "screenshotCapture": raw.get("screenshotCapture", "UNKNOWN"),
+        "comparability": raw.get("comparability", "UNKNOWN"),
+        "visualReview": raw.get("visualReview", "UNKNOWN"),
+    }
+    business = raw.get("businessContent") or {}
     statuses = {
         "execution": "PASS" if raw.get("status") == "PASS" else raw.get("status", "UNKNOWN"),
         "extension": "PASS" if dom.get("enabled") == "true" and dom.get("appliedCount", 0) > 0 else "UNKNOWN",
-        "content": "PASS" if raw.get("contentEvidence") == "PASS" else "UNKNOWN",
-        "L1": "UNKNOWN",
-        "L2": "PASS" if any(item.get("fontFamily") for item in dom.get("sample", [])) else "UNKNOWN",
-        "L3": "PASS" if any(font.get("glyphCount", 0) > 0 for font in fonts) else "UNKNOWN",
-        "L4": raw.get("visualEvidence", "UNKNOWN"),
+        "content": "PASS" if business.get("status", raw.get("contentEvidence")) == "PASS" else "UNKNOWN",
+        "L1": evidence.get("L1", "UNKNOWN"),
+        "L2": evidence.get("L2", "UNKNOWN"),
+        "L3": evidence.get("L3", "UNKNOWN"),
+        "L4": "PASS" if visual.get("screenshotCapture") == "PASS" and visual.get("comparability") == "PASS" and visual.get("visualReview") == "PASS" else ("BLOCKED" if raw.get("visualEvidence") == "BLOCKED" else "UNKNOWN"),
         "stability": "PASS" if dom.get("wrapperCount", 0) == 0 else "FAIL",
     }
     hard_fail = any(value == "FAIL" for value in statuses.values())
@@ -235,7 +307,24 @@ def public_quality(raw: dict[str, Any]) -> dict[str, Any]:
         overall = "PARTIAL"
     else:
         overall = "PASS"
-    return {"overall": overall, "statuses": statuses}
+    return {"overall": overall, "statuses": statuses, "evidence": {"fontSamples": len(fonts), "visualReview": visual.get("visualReview", "UNKNOWN")}}
+
+
+def exit_code(*results: dict[str, Any]) -> int:
+    """Return a stable CLI code after evidence has already been written.
+
+    0 means all requested deterministic gates passed, 1 means a product or
+    assertion failure, and 2 means the run completed but evidence is blocked or
+    incomplete (common for unauthenticated public pages).
+    """
+    if not results:
+        return 2
+    statuses = [result.get("status") or result.get("overall") for result in results]
+    if any(status == "FAIL" for status in statuses):
+        return 1
+    if any(status in {"PARTIAL", "BLOCKED", "UNKNOWN", "SKIPPED"} for status in statuses):
+        return 2
+    return 0
 
 
 def deep_site_probe(page: Any, label: str) -> dict[str, Any]:
@@ -299,11 +388,15 @@ def main() -> None:
     parser.add_argument("--only", nargs="*")
     parser.add_argument("--output", type=Path, default=ROOT / "evidence" / "r2" / "local")
     args = parser.parse_args()
-    run_local(args.output) if args.local else None
+    results: list[dict[str, Any]] = []
+    if args.local:
+        results.append(run_local(args.output))
     if args.public:
-        run_public(args.output, set(args.only or []))
+        public = run_public(args.output, set(args.only or []))
+        results.append({"status": "FAIL" if public["counts"]["fail"] else ("PARTIAL" if public["counts"]["partial"] else "PASS")})
     if not args.local and not args.public:
         raise SystemExit("choose --local and/or --public")
+    raise SystemExit(exit_code(*results))
 
 
 if __name__ == "__main__":

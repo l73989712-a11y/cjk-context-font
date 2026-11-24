@@ -14,6 +14,7 @@
     "test:r1:local": "python tests/e2e/r1_harness.py",
     "test:r1:public": "python tests/e2e/r1_harness.py --public",
     "test:r2:gates": "python tests/e2e/r2_quality_gate_test.py",
+    "test:r3:gates": "python tests/e2e/r3_quality_gate_test.py",
     "test:r2:local": "python tests/e2e/r2_quality_harness.py --local",
     "test:r2:public": "python tests/e2e/r2_quality_harness.py --public",
     "benchmark": "node scripts/benchmark.cjs",
