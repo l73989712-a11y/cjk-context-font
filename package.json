@@ -11,6 +11,8 @@
     "test:package": "python tests/package_test.py",
     "test:e2e": "python tests/e2e/test_extension.py",
     "test:extension": "python tests/e2e/test_loaded_extension.py",
+    "test:r1:local": "python tests/e2e/r1_harness.py",
+    "test:r1:public": "python tests/e2e/r1_harness.py --public",
     "benchmark": "node scripts/benchmark.cjs",
     "package": "python scripts/package.py",
     "release:check": "node scripts/release_check.mjs"

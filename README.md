@@ -46,6 +46,9 @@ npm test
 npm run build
 npm run test:e2e
 npm run test:extension
+npm run test:r1:local
+# 公开网站 smoke test（需要明确启用）
+npm run test:r1:public
 npm run benchmark
 npm run release:check
 npm run test:package
@@ -58,6 +61,7 @@ npm run package
 - [识别模型](docs/detection.md)
 - [性能](docs/performance.md)
 - [测试](docs/testing.md)
+- [R1 自动化验收](docs/r1-automation.md)
 - [权限说明](docs/permissions.md)
 - [正式发布清单](docs/release-checklist.md)
 - [商店文案草案](docs/store-listing.md)

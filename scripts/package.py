@@ -27,7 +27,10 @@ with zipfile.ZipFile(runtime_zip, "w", compression=zipfile.ZIP_DEFLATED, compres
     for path in sorted((p for p in RUNTIME.rglob("*") if p.is_file()), key=lambda p: p.relative_to(RUNTIME).as_posix()):
         add_file(archive, path, path.relative_to(RUNTIME))
 
-exclude_parts = {".git", ".tmp-playwright-profile", "__pycache__", "dist", "node_modules", ".pytest_cache"}
+exclude_parts = {
+    ".git", ".tmp-playwright-profile", "__pycache__", "dist", "node_modules",
+    ".pytest_cache", "evidence", ".tmp-r1-venv",
+}
 exclude_suffixes = {".zip", ".pyc"}
 top = Path(f"cjk-context-font-{version}")
 with zipfile.ZipFile(source_zip, "w", zipfile.ZIP_DEFLATED) as archive:

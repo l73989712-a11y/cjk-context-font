@@ -35,7 +35,9 @@ class PackageTest(unittest.TestCase):
                 self.assertFalse(name.startswith("/"))
                 self.assertNotIn("\\", name)
                 self.assertFalse(any(part in ("", ".", "..") for part in Path(name).parts))
-                self.assertFalse(any(bad in name.split("/") for bad in (".git", "dist", "node_modules", "__pycache__")))
+                self.assertFalse(any(bad in name.split("/") for bad in (
+                    ".git", "dist", "node_modules", "__pycache__", "evidence", ".tmp-r1-venv",
+                )))
                 self.assertFalse(name.endswith((".pyc", ".zip")))
             return names
 

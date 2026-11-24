@@ -1033,6 +1033,31 @@
 
   const developerOverlay = DevOverlay.create({ getSnapshot: getDiagnosticSnapshot });
 
+  // R1's local browser harness can request a diagnostics snapshot without
+  // opening the extension popup. The bridge is restricted to an explicit test
+  // query on loopback pages and never exposes page text or settings.
+  function installLocalTestBridge() {
+    if (!/^(localhost|127\.0\.0\.1)$/u.test(location.hostname)) return;
+    if (!new URL(location.href).searchParams.has("cjkcf_test")) return;
+    const publish = () => {
+      document.documentElement.dataset.cjkcfR1Diagnostics = JSON.stringify(getDiagnosticSnapshot());
+    };
+    publish();
+    window.setInterval(publish, 250);
+    window.addEventListener("message", event => {
+      if (event.source !== window || event.data?.source !== "cjkcf-r1") return;
+      if (event.data.type !== "GET_DIAGNOSTICS") return;
+      window.postMessage({
+        source: "cjkcf-r1",
+        type: "DIAGNOSTICS",
+        requestId: event.data.requestId ?? null,
+        diagnostics: getDiagnosticSnapshot()
+      }, "*");
+    });
+  }
+
+  installLocalTestBridge();
+
   function updateDeveloperOverlay() {
     if (settings.developerOverlay && effectiveEnabled()) developerOverlay.start();
     else developerOverlay.stop();

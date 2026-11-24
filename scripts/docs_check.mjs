@@ -5,7 +5,7 @@ const root = process.cwd();
 const files = [];
 function collectMarkdown(directory) {
   for (const entry of readdirSync(directory, { withFileTypes: true })) {
-    if ([".git", "dist", "node_modules", "__pycache__"].includes(entry.name)) continue;
+    if ([".git", "dist", "node_modules", "__pycache__", "evidence", ".tmp-r1-venv"].includes(entry.name)) continue;
     const full = resolve(directory, entry.name);
     if (entry.isDirectory()) collectMarkdown(full);
     else if (entry.isFile() && entry.name.endsWith(".md")) files.push(full);
