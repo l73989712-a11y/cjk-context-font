@@ -253,6 +253,14 @@
     if (removeManual) delete element.dataset.cjkcfManualLanguage;
   }
 
+  // Only revoke automatic styling; explicit user overrides remain owned by the user.
+  function clearStaleAutomaticClassification(element) {
+    if (element.dataset.cjkcfApplied !== "1" || element.dataset.cjkcfManualLanguage) return;
+    clearAppliedElement(element);
+    delete element.dataset.cjkcfApplied;
+    diagnostics.increment("staleAutomaticClears");
+  }
+
   function applyClassification(element, result, serif, markApplied = true) {
     clearAppliedElement(element);
     if (!result) return;
@@ -404,6 +412,7 @@
         const safeResult = classifySafeDomContainer(parent);
         if (!safeResult) {
           diagnostics.increment("complexElementSkips");
+          clearStaleAutomaticClassification(parent);
           return;
         }
         diagnostics.increment("complexElementsHandled");
@@ -416,9 +425,8 @@
       const result = classifyText(text, parent);
       if (result) {
         applyClassification(parent, result, isSerif(parent), true);
-      } else if (parent.dataset.cjkcfApplied === "1") {
-        clearAppliedElement(parent);
-        delete parent.dataset.cjkcfApplied;
+      } else {
+        clearStaleAutomaticClassification(parent);
       }
       return;
     }
@@ -505,6 +513,15 @@
     }
 
     if (root instanceof ShadowRoot) ensureShadowStyle(root);
+
+    // A removal-only mutation may leave no CJK text for the walker to visit.
+    if (settings.safeDomMode && root.nodeType === Node.ELEMENT_NODE &&
+        root.dataset.cjkcfApplied === "1" && !shouldSkip(root) &&
+        !Array.from(root.childNodes).some(node =>
+          node.nodeType === Node.TEXT_NODE && RE.cjk.test(node.nodeValue ?? "")
+        )) {
+      clearStaleAutomaticClassification(root);
+    }
 
     if (
       root.nodeType !== Node.ELEMENT_NODE &&
@@ -665,6 +682,12 @@
           }
 
           diagnostics.increment("addedNodes", record.addedNodes.length);
+          // Revisit only previously styled parents when their child structure changes.
+          const target = record.target;
+          if (settings.safeDomMode && target.nodeType === Node.ELEMENT_NODE &&
+              target.dataset.cjkcfApplied === "1" && !target.dataset.cjkcfManualLanguage) {
+            queueMutationRoot(target);
+          }
           for (const node of record.addedNodes) {
             if (isProtectedMutationArea(node)) {
               diagnostics.increment("protectedMutationSkips");
