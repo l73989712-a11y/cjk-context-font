@@ -46,7 +46,8 @@ def valid_inputs():
         "zhFont": '"Microsoft YaHei UI", sans-serif',
         "hantFont": '"Microsoft JhengHei UI", sans-serif',
     }
-    final = {"dynamicApplied": 100, "dynamicCount": 100, "wrappers": 0, "rubyWrappers": 0}
+    final = {"dynamicApplied": 100, "dynamicCount": 100, "wrappers": 0, "rubyWrappers": 0,
+             "dynamicLanguage": "ja", "dynamicFont": '"Noto Sans JP", sans-serif'}
     diagnostics = {"counters": {"mutationRecords": 3}}
     visual = {
         "screenshotCapture": "PASS", "comparability": "PASS",
@@ -59,7 +60,9 @@ class R3QualityGateTest(unittest.TestCase):
     def test_valid_local_evidence_passes_all_required_samples(self):
         initial, final, diagnostics, visual = valid_inputs()
         result = local_quality(_Page(), initial, final, diagnostics, diagnostics, visual, valid_cdp())
-        self.assertEqual(result["overall"], "PASS")
+        self.assertEqual(result["deterministicOverall"], "PASS")
+        self.assertEqual(result["overall"], "PARTIAL")
+        self.assertEqual(result["statuses"]["L4"], "UNKNOWN")
         self.assertTrue(all(item["valid"] for item in result["assertions"]["cdpChecks"].values()))
 
     def test_missing_cdp_sample_cannot_pass(self):
@@ -86,6 +89,32 @@ class R3QualityGateTest(unittest.TestCase):
         cdp[1]["fonts"] = [{"familyName": "Arial", "glyphCount": 8}]
         result = local_quality(_Page(), initial, final, diagnostics, diagnostics, visual, cdp)
         self.assertEqual(result["statuses"]["L3"], "FAIL")
+
+    def test_wrong_primary_css_with_allowed_fallback_fails(self):
+        initial, final, diagnostics, visual = valid_inputs()
+        initial["jaFont"] = 'Arial, "Noto Sans JP", sans-serif'
+        result = local_quality(_Page(), initial, final, diagnostics, diagnostics, visual, valid_cdp())
+        self.assertEqual(result["statuses"]["L2"], "FAIL")
+
+    def test_mixed_wrong_rendered_font_fails(self):
+        initial, final, diagnostics, visual = valid_inputs()
+        cdp = valid_cdp()
+        cdp[0]["fonts"].append({"familyName": "Microsoft YaHei UI", "glyphCount": 3})
+        result = local_quality(_Page(), initial, final, diagnostics, diagnostics, visual, cdp)
+        self.assertEqual(result["statuses"]["L3"], "FAIL")
+
+    def test_stale_dynamic_language_and_font_fail(self):
+        initial, final, diagnostics, visual = valid_inputs()
+        final.update(dynamicLanguage="zh-Hans", dynamicFont="Microsoft YaHei UI")
+        cdp = valid_cdp()
+        cdp[-1]["fonts"] = [{"familyName": "Microsoft YaHei UI", "glyphCount": 7}]
+        result = local_quality(_Page(), initial, final, diagnostics, diagnostics, visual, cdp)
+        for layer in ("L1", "L2", "L3"):
+            self.assertEqual(result["statuses"][layer], "FAIL")
+
+    def test_missing_status_cannot_exit_success(self):
+        self.assertEqual(exit_code({}), 2)
+        self.assertEqual(exit_code({"status": "INVALID"}), 2)
 
     def test_cli_exit_code_distinguishes_fail_and_incomplete(self):
         self.assertEqual(exit_code({"status": "PASS"}), 0)

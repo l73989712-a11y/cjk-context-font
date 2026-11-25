@@ -47,7 +47,6 @@ LOCAL_ALLOWED_FONTS = {
     "#hant": {"Microsoft JhengHei UI", "Microsoft JhengHei", "Noto Sans CJK TC", "Source Han Sans TC"},
     "#dynamic p": {
         "Noto Sans JP", "Noto Sans CJK JP", "Yu Gothic UI", "Yu Gothic", "Meiryo",
-        "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans CJK SC", "Source Han Sans SC",
     },
 }
 
@@ -144,6 +143,8 @@ def local_expected(page: Any) -> dict[str, Any]:
           wrappers: document.querySelectorAll('[data-cjkcf-wrapper="1"]').length,
           dynamicApplied: document.querySelectorAll('#dynamic [data-cjkcf-applied="1"]').length,
           dynamicCount: document.querySelectorAll('#dynamic p').length,
+          dynamicLanguage: document.querySelector('#dynamic p')?.dataset.cjkcfLanguage || null,
+          dynamicFont: document.querySelector('#dynamic p') ? getComputedStyle(document.querySelector('#dynamic p')).fontFamily : null,
           jaFont: getComputedStyle(document.querySelector('#ja')).fontFamily,
           zhFont: getComputedStyle(document.querySelector('#zh')).fontFamily,
           hantFont: getComputedStyle(document.querySelector('#hant')).fontFamily,
@@ -157,15 +158,15 @@ def _cdp_font_assertions(cdp: list[dict[str, Any]]) -> dict[str, Any]:
     for selector, allowed in LOCAL_ALLOWED_FONTS.items():
         item = by_selector.get(selector)
         fonts = item.get("fonts", []) if item else []
-        families = {font.get("familyName") for font in fonts if font.get("familyName")}
+        families = {font.get("familyName") for font in fonts if font.get("glyphCount", 0) > 0}
         glyphs = sum(int(font.get("glyphCount", 0) or 0) for font in fonts)
         checks[selector] = {
             "present": item is not None,
             "status": item.get("status") if item else "missing",
             "families": sorted(families),
             "glyphCount": glyphs,
-            "familyAllowed": bool(families & allowed),
-            "valid": bool(item and item.get("status") == "ok" and fonts and glyphs > 0 and families & allowed),
+"familyAllowed": bool(families and families <= allowed),
+            "valid": bool(item and item.get("status") == "ok" and fonts and glyphs > 0 and families and families <= allowed),
         }
     return checks
 
@@ -179,10 +180,17 @@ def local_quality(page: Any, initial: dict[str, Any], final: dict[str, Any], ini
         "zhFont": LOCAL_ALLOWED_FONTS["#zh"],
         "hantFont": LOCAL_ALLOWED_FONTS["#hant"],
     }
+    # Controlled CJK-only fixture: first declared family must be one of the expected families.
+    # An unrelated first family cannot be rescued by an allowed fallback later in the stack.
+    def first_family_allowed(value, allowed):
+        first = (value or "").split(",", 1)[0].strip().strip('"').strip("'").casefold()
+        return first in {font.casefold() for font in allowed}
     css_checks = {
-        key: bool(initial.get(key) and any(font.lower() in initial[key].lower() for font in allowed))
+        key: first_family_allowed(initial.get(key), allowed)
         for key, allowed in css_expected.items()
     }
+    css_checks["dynamicFont"] = first_family_allowed(final.get("dynamicFont"), LOCAL_ALLOWED_FONTS["#dynamic p"])
+    l1_ok = l1_ok and final.get("dynamicLanguage") == "ja"
     l2_ok = all(css_checks.values())
     visual_capture = visual.get("screenshotCapture", "UNKNOWN")
     comparable = visual.get("comparability", "UNKNOWN")
@@ -200,9 +208,15 @@ def local_quality(page: Any, initial: dict[str, Any], final: dict[str, Any], ini
     mutation_ok = bool((final_diag or {}).get("counters", {}).get("mutationRecords", 0) > 0)
     statuses["content"] = "PASS" if dynamic_ok else "FAIL"
     statuses["stability"] = "PASS" if statuses["stability"] == "PASS" and mutation_ok else "FAIL"
-    overall = "PASS" if all(value == "PASS" for value in statuses.values()) else "FAIL"
+    # A local machine gate can validate capture/comparability, not visual correctness.
+    deterministic = "PASS" if all(value == "PASS" for value in statuses.values()) else "FAIL"
+    capture_status = statuses["L4"]
+    statuses["L4"] = visual.get("visualQuality", "UNKNOWN") if visual.get("visualReview") == "PASS" and capture_status == "PASS" else ("BLOCKED" if capture_status == "BLOCKED" else "UNKNOWN")
+    overall = "FAIL" if deterministic == "FAIL" or statuses["L4"] == "FAIL" else ("PASS" if statuses["L4"] == "PASS" else "PARTIAL")
     return {
         "overall": overall,
+        "deterministicOverall": deterministic,
+        "visualEvidenceStatus": capture_status,
         "statuses": statuses,
         "assertions": {
             "initial": initial,
@@ -268,7 +282,8 @@ def run_local(output: Path) -> dict[str, Any]:
                 visual["comparable"] = visual["comparability"] == "PASS"
                 quality = local_quality(page, initial, final, initial_diag, final_diag, visual, cdp)
                 result.update({
-                    "status": quality["overall"],
+                    "status": "FAIL" if quality["overall"] == "FAIL" else quality["deterministicOverall"],
+                    "statusScope": "deterministic-local-gate; visual quality separately recorded",
                     "quality": quality,
                     "browser": {
                         "serviceWorkersAfterLoad": [worker.url for worker in context.service_workers],
@@ -305,12 +320,12 @@ def public_quality(raw: dict[str, Any]) -> dict[str, Any]:
         "L1": evidence.get("L1", "UNKNOWN"),
         "L2": evidence.get("L2", "UNKNOWN"),
         "L3": evidence.get("L3", "UNKNOWN"),
-        "L4": "PASS" if visual.get("screenshotCapture") == "PASS" and visual.get("comparability") == "PASS" and visual.get("visualReview") == "PASS" else ("BLOCKED" if raw.get("visualEvidence") == "BLOCKED" else "UNKNOWN"),
-        "stability": "PASS" if dom.get("wrapperCount", 0) == 0 else "FAIL",
+        "L4": visual.get("visualQuality", "UNKNOWN") if visual.get("screenshotCapture") == "PASS" and visual.get("comparability") == "PASS" and visual.get("visualReview") == "PASS" else ("BLOCKED" if raw.get("visualEvidence") == "BLOCKED" else "UNKNOWN"),
+        "stability": ("UNKNOWN" if "wrapperCount" not in dom else ("PASS" if dom["wrapperCount"] == 0 else "FAIL")),
     }
     hard_fail = any(value == "FAIL" for value in statuses.values())
     blocked = any(value in {"BLOCKED", "SKIPPED"} for value in statuses.values())
-    incomplete = any(value == "UNKNOWN" for value in statuses.values())
+    incomplete = any(value not in {"PASS", "NOT_APPLICABLE"} for value in statuses.values())
     if hard_fail:
         overall = "FAIL"
     elif blocked or incomplete or statuses["execution"] != "PASS":
@@ -332,7 +347,7 @@ def exit_code(*results: dict[str, Any]) -> int:
     statuses = [result.get("status") or result.get("overall") for result in results]
     if any(status == "FAIL" for status in statuses):
         return 1
-    if any(status in {"PARTIAL", "BLOCKED", "UNKNOWN", "SKIPPED"} for status in statuses):
+    if any(status != "PASS" for status in statuses):
         return 2
     return 0
 
@@ -403,7 +418,7 @@ def main() -> None:
         results.append(run_local(args.output))
     if args.public:
         public = run_public(args.output, set(args.only or []))
-        results.append({"status": "FAIL" if public["counts"]["fail"] else ("PARTIAL" if public["counts"]["partial"] else "PASS")})
+        results.append({"status": "FAIL" if public["counts"]["fail"] else ("PARTIAL" if public["counts"]["partial"] or not public["counts"]["total"] else "PASS")})
     if not args.local and not args.public:
         raise SystemExit("choose --local and/or --public")
     raise SystemExit(exit_code(*results))
