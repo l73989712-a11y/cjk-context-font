@@ -63,7 +63,6 @@ R2_PUBLIC_CASES = [
 
 def launch_context(playwright: Any, profile: Path, extension: bool) -> Any:
     args = [
-        "--no-sandbox",
         "--disable-dev-shm-usage",
         "--no-proxy-server",
         "--no-first-run",
@@ -77,6 +76,7 @@ def launch_context(playwright: Any, profile: Path, extension: bool) -> Any:
     kwargs: dict[str, Any] = {
         "user_data_dir": str(profile),
         "headless": False,
+        "chromium_sandbox": True,
         "viewport": {"width": 1280, "height": 720},
         "device_scale_factor": 1,
         "args": args,
@@ -138,7 +138,7 @@ def local_expected(page: Any) -> dict[str, Any]:
             language: node.nodeType === Node.ELEMENT_NODE ? node.dataset.cjkcfLanguage || null : null,
             reason: node.nodeType === Node.ELEMENT_NODE ? node.dataset.cjkcfReason || null : null,
           })),
-          rubyApplied: document.querySelectorAll('#ruby [data-cjkcf-applied="1"]').length,
+          rubyApplied: document.querySelectorAll('#ruby[data-cjkcf-applied="1"], #ruby [data-cjkcf-applied="1"]').length,
           rubyWrappers: document.querySelectorAll('#ruby [data-cjkcf-wrapper="1"]').length,
           wrappers: document.querySelectorAll('[data-cjkcf-wrapper="1"]').length,
           dynamicApplied: document.querySelectorAll('#dynamic [data-cjkcf-applied="1"]').length,
@@ -202,12 +202,13 @@ def local_quality(page: Any, initial: dict[str, Any], final: dict[str, Any], ini
         "L2": "PASS" if l2_ok else "FAIL",
         "L3": "PASS" if cdp_ok else "FAIL",
         "L4": "PASS" if visual_capture == "PASS" and comparable == "PASS" else ("BLOCKED" if visual_capture == "BLOCKED" else "UNKNOWN"),
-        "stability": "PASS" if final.get("wrappers", 0) == 0 and final.get("rubyWrappers", 0) == 0 else "FAIL",
+        "stability": "PASS" if all(final.get(key) == 0 for key in ("wrappers","rubyWrappers","rubyApplied")) else "FAIL",
     }
-    dynamic_ok = final.get("dynamicApplied", 0) >= max(100, final.get("dynamicCount", 0) - 20)
+    dynamic_ok = final.get("dynamicApplied") == final.get("dynamicCount") == 100
     mutation_ok = bool((final_diag or {}).get("counters", {}).get("mutationRecords", 0) > 0)
+    queue_ok = all((final_diag or {}).get(key) == 0 for key in ("queueLength","pendingMutationRoots")) and (final_diag or {}).get("lastError") == ""
     statuses["content"] = "PASS" if dynamic_ok else "FAIL"
-    statuses["stability"] = "PASS" if statuses["stability"] == "PASS" and mutation_ok else "FAIL"
+    statuses["stability"] = "PASS" if statuses["stability"] == "PASS" and mutation_ok and queue_ok else "FAIL"
     # A local machine gate can validate capture/comparability, not visual correctness.
     deterministic = "PASS" if all(value == "PASS" for value in statuses.values()) else "FAIL"
     capture_status = statuses["L4"]
@@ -223,6 +224,7 @@ def local_quality(page: Any, initial: dict[str, Any], final: dict[str, Any], ini
             "final": final,
             "dynamicAppliedThreshold": dynamic_ok,
             "mutationObserved": mutation_ok,
+            "queueDrainedAndNoError": queue_ok,
             "initialDiagnostics": initial_diag,
             "finalDiagnostics": final_diag,
             "cdp": cdp,

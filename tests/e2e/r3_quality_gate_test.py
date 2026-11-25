@@ -46,9 +46,9 @@ def valid_inputs():
         "zhFont": '"Microsoft YaHei UI", sans-serif',
         "hantFont": '"Microsoft JhengHei UI", sans-serif',
     }
-    final = {"dynamicApplied": 100, "dynamicCount": 100, "wrappers": 0, "rubyWrappers": 0,
+    final = {"dynamicApplied": 100, "dynamicCount": 100, "wrappers": 0, "rubyWrappers": 0, "rubyApplied": 0,
              "dynamicLanguage": "ja", "dynamicFont": '"Noto Sans JP", sans-serif'}
-    diagnostics = {"counters": {"mutationRecords": 3}}
+    diagnostics = {"counters": {"mutationRecords": 3}, "queueLength": 0, "pendingMutationRoots": 0, "lastError": ""}
     visual = {
         "screenshotCapture": "PASS", "comparability": "PASS",
         "visualReview": "UNKNOWN", "visualQuality": "UNKNOWN",
@@ -111,6 +111,16 @@ class R3QualityGateTest(unittest.TestCase):
         result = local_quality(_Page(), initial, final, diagnostics, diagnostics, visual, cdp)
         for layer in ("L1", "L2", "L3"):
             self.assertEqual(result["statuses"][layer], "FAIL")
+
+    def test_queue_or_ruby_protection_violation_fails(self):
+        initial, final, diagnostics, visual = valid_inputs()
+        diagnostics["queueLength"] = 1
+        result = local_quality(_Page(), initial, final, diagnostics, diagnostics, visual, valid_cdp())
+        self.assertEqual(result["statuses"]["stability"], "FAIL")
+        diagnostics["queueLength"] = 0
+        final["rubyApplied"] = 1
+        result = local_quality(_Page(), initial, final, diagnostics, diagnostics, visual, valid_cdp())
+        self.assertEqual(result["statuses"]["stability"], "FAIL")
 
     def test_missing_status_cannot_exit_success(self):
         self.assertEqual(exit_code({}), 2)
