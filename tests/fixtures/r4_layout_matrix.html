@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>R4 font and layout matrix</title>
+<style>
+body{font:20px Arial,sans-serif;background:white;color:#202124;margin:24px} main{max-width:800px}
+section{padding:12px;margin:6px 0;border:1px solid #b8c0c9;border-radius:5px}
+.sample{display:block;line-height:1.65;overflow-wrap:anywhere}
+.serif{font-family:serif} .narrow{width:150px}
+button{font:inherit} ruby{font-size:24px} rt{font-size:12px}
+</style></head><body><main>
+<section><span class="sample" id="ja" lang="ja">日本語の動画を見ています</span><span class="sample" id="zh" lang="zh-CN">这个视频真的很好看</span><span class="sample" id="hant" lang="zh-TW">這個影片真的很好看</span><span class="sample" id="ko" lang="ko">한국어 댓글입니다</span></section>
+<section><span class="sample serif" id="ja-serif" lang="ja">日本語の文章です</span><span class="sample serif" id="zh-serif" lang="zh-CN">这个网页的字体很好看</span></section>
+<section><span class="sample narrow" id="wrap" lang="ja">日本語の文章を表示しています。日本語の動画です。</span><a href="#end" id="link" lang="ja">日本語のリンク</a> <button id="action" onclick="window.clicks++" lang="zh-CN">点击这里</button></section>
+<section><ruby id="ruby" data-kt-generated="true">日本語<rt>にほんご</rt></ruby> <input id="input" value="这个视频" aria-label="Input test"></section>
+<div id="end"></div></main><script>window.clicks=0;</script></body></html>
