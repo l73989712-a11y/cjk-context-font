@@ -1,0 +1,16 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>R3 nested comment shadow lifecycle</title>
+<style>body{font:28px "Microsoft YaHei UI",sans-serif;padding:16px}section{margin:10px}</style>
+<p id="light">日本語の動画</p><section id="mount"></section>
+<script>
+window.addComment = (id, protectedHost=false) => {
+ const outer=document.createElement('bili-comments'); outer.id=id;
+ if(protectedHost)outer.setAttribute('data-cjkcf-ignore','true');
+ const a=outer.attachShadow({mode:'open'});
+ const inner=document.createElement('bili-comment-renderer'); inner.className='thread';
+ const b=inner.attachShadow({mode:'open'});
+ b.innerHTML='<style>span{display:inline-block;font-family:"Microsoft YaHei UI",sans-serif} p{margin:6px}</style><p><span id="ja">日本語の動画</span></p><p><span id="zh">这个视频真的很好看</span></p><p><span id="ko">한국어 댓글입니다</span></p><ruby data-kt-generated="true">日本語<rt>にほんご</rt></ruby><span id="english">English</span>';
+ a.append(inner);document.querySelector('#mount').append(outer);return outer;
+};
+window.innerRoot=id=>document.getElementById(id).shadowRoot.querySelector('bili-comment-renderer').shadowRoot;
+window.addComment('initial');window.addComment('protected',true);
+</script></html>

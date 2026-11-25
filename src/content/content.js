@@ -34,7 +34,7 @@
   const adapter = SiteAdapters.resolve(location.hostname);
   let observer = null;
   let lastContextTarget = null;
-  const observedRoots = new WeakSet();
+  let observedRoots = new WeakSet();
   let serifCache = new WeakMap();
   const characterTimers = new WeakMap();
   const mutationRoots = new Set();
@@ -200,13 +200,24 @@
     return result;
   }
 
+  // closest() does not cross shadow boundaries. Honor protected hosts as well.
+  function closestAcrossShadowRoots(element, selector) {
+    for (let current = element; current; ) {
+      const match = current.closest(selector);
+      if (match) return match;
+      const root = current.getRootNode();
+      current = root instanceof ShadowRoot ? root.host : null;
+    }
+    return null;
+  }
+
   function isProtectedMutationArea(node) {
     const element = node?.nodeType === Node.ELEMENT_NODE
       ? node
       : node?.parentElement;
     if (!element) return false;
 
-    return Boolean(element.closest(
+    return Boolean(closestAcrossShadowRoots(element,
       'ruby,rt,rp,[data-kt-generated="true"],[data-cjkcf-wrapper="1"],' +
       '[data-cjkcf-generated="1"],[data-cjkcf-ignore="true"]'
     ));
@@ -216,10 +227,10 @@
     if (!parent || SKIP_TAGS.has(parent.tagName)) return true;
     if (isProtectedMutationArea(parent)) return true;
     if (parent.closest('[data-cjkcf-wrapper="1"]')) return false;
-    if (parent.closest("[hidden],[aria-hidden='true']")) return true;
+    if (closestAcrossShadowRoots(parent, "[hidden],[aria-hidden='true']")) return true;
 
     try {
-      if (settings.ignoreSelectors && parent.closest(settings.ignoreSelectors)) return true;
+      if (settings.ignoreSelectors && closestAcrossShadowRoots(parent, settings.ignoreSelectors)) return true;
     } catch (error) {
       console.warn("[CJK Context Font] 无效的忽略选择器：", error);
     }
@@ -481,6 +492,22 @@
     textNode.replaceWith(createRun(text, result, isSerif(parent)));
   }
 
+  // Do not continue processing roots observed under a previous opt-in setting.
+  function shadowScopeAllowed(node) {
+    const root = node instanceof ShadowRoot ? node : node?.getRootNode?.();
+    if (!(root instanceof ShadowRoot)) return true;
+    return settings.processOpenShadowRoots && root.mode === "open" &&
+      root.host.isConnected && !shouldSkip(root.host);
+  }
+
+  function discoverShadow(element) {
+    const root = element?.shadowRoot;
+    if (!root || !shadowScopeAllowed(root)) return;
+    ensureShadowStyle(root);
+    enqueueScan(root);
+    observeRoot(root);
+  }
+
   function ensureShadowStyle(shadowRoot) {
     if (!shadowRoot || shadowRoot.querySelector('style[data-cjkcf-shadow-style="1"]')) return;
     const style = document.createElement("style");
@@ -506,6 +533,7 @@
     if (root.nodeType === Node.ELEMENT_NODE && !root.isConnected) return;
     if (root.nodeType === Node.TEXT_NODE && !root.isConnected) return;
     if (root instanceof ShadowRoot && !root.host?.isConnected) return;
+    if (!shadowScopeAllowed(root)) return;
 
     if (root.nodeType === Node.TEXT_NODE) {
       processTextNode(root);
@@ -548,15 +576,14 @@
     for (const node of nodes) processTextNode(node);
 
     if (settings.processOpenShadowRoots && root.querySelectorAll) {
+      // querySelectorAll does not include the root itself; newly inserted hosts
+      // may be queued directly rather than through a document scan.
+      if (root.nodeType === Node.ELEMENT_NODE) discoverShadow(root);
       let inspected = 0;
       for (const element of root.querySelectorAll("*")) {
         inspected += 1;
         if (inspected > MAX_SHADOW_SCAN_ELEMENTS) break;
-        if (element.shadowRoot) {
-          ensureShadowStyle(element.shadowRoot);
-          enqueueScan(element.shadowRoot);
-          observeRoot(element.shadowRoot);
-        }
+        if (element.shadowRoot) discoverShadow(element);
       }
     }
     } finally {
@@ -574,7 +601,7 @@
   }
 
   function enqueueScan(root) {
-    if (!root || queued.has(root)) return;
+    if (!root || queued.has(root) || !shadowScopeAllowed(root)) return;
     if (root.nodeType === Node.ELEMENT_NODE && !root.isConnected) return;
     if (root.nodeType === Node.TEXT_NODE && !root.isConnected) return;
     if (root instanceof ShadowRoot && !root.host?.isConnected) return;
@@ -589,7 +616,7 @@
   }
 
   function debounceCharacterScan(textNode) {
-    if (isProtectedMutationArea(textNode)) return;
+    if (isProtectedMutationArea(textNode) || !shadowScopeAllowed(textNode)) return;
     const existing = characterTimers.get(textNode);
     if (existing !== undefined) window.clearTimeout(existing);
     const timer = window.setTimeout(() => {
@@ -626,7 +653,7 @@
   }
 
   function queueMutationRoot(node) {
-    if (!node || isProtectedMutationArea(node)) return;
+    if (!node || isProtectedMutationArea(node) || !shadowScopeAllowed(node)) return;
     if (node.nodeType === Node.ELEMENT_NODE && !node.isConnected) return;
     if (node.nodeType === Node.TEXT_NODE && !node.isConnected) return;
 
@@ -665,7 +692,7 @@
   }
 
   function observeRoot(root) {
-    if (!settings.observeDynamic || observedRoots.has(root)) return;
+    if (!settings.observeDynamic || observedRoots.has(root) || !shadowScopeAllowed(root)) return;
     observedRoots.add(root);
 
     if (!observer) {
@@ -742,9 +769,9 @@
     return roots;
   }
 
-  function queryManagedElements(selector) {
+  function queryManagedElements(selector, roots) {
     const result = [];
-    for (const root of collectManagedRoots()) {
+    for (const root of roots) {
       result.push(...root.querySelectorAll(selector));
     }
     return result;
@@ -755,8 +782,9 @@
     cleaning = true;
     document.documentElement.dataset.cjkcfEnabled = "false";
 
-    const applied = queryManagedElements('[data-cjkcf-applied="1"]');
-    const wrappers = queryManagedElements('[data-cjkcf-wrapper="1"]');
+    const roots = collectManagedRoots();
+    const applied = queryManagedElements('[data-cjkcf-applied="1"]', roots);
+    const wrappers = queryManagedElements('[data-cjkcf-wrapper="1"]', roots);
 
     for (const element of applied) {
       if (!element.isConnected) continue;
@@ -771,6 +799,13 @@
         continue;
       }
       wrapper.replaceWith(document.createTextNode(wrapper.textContent ?? ""));
+    }
+
+    // Restore the site's original style tree, not just extension-added classes.
+    for (const root of roots) {
+      if (root instanceof ShadowRoot) {
+        for (const style of root.querySelectorAll('style[data-cjkcf-shadow-style="1"]')) style.remove();
+      }
     }
 
     serifCache = new WeakMap();
@@ -821,6 +856,14 @@
     classificationRevision += 1;
     textEngine.clearCache();
     setCssVariables();
+    // Rebuild observer registrations whenever the eligible root set changes.
+    // A fresh full scan follows cleanup when enabled.
+    observer?.disconnect();
+    observer = null;
+    observedRoots = new WeakSet();
+    if (mutationFlushTimer !== null) window.clearTimeout(mutationFlushTimer);
+    mutationFlushTimer = null;
+    mutationRoots.clear();
     cleanup({ removeManual });
     document.documentElement.dataset.cjkcfEnabled = effectiveEnabled() ? "true" : "false";
     if (effectiveEnabled()) {
@@ -1231,7 +1274,7 @@
     if (areaName === "sync") {
       const detectionKeys = new Set([
         "ambiguousHan", "minimumTextLength", "maximumTextLength", "ignoreSelectors",
-        "processOpenShadowRoots", "safeDomMode", "segmentMixedText", "acgTitleHeuristics", "applyLangAttribute"
+        "processOpenShadowRoots", "observeDynamic", "safeDomMode", "segmentMixedText", "acgTitleHeuristics", "applyLangAttribute"
       ]);
       const needsRescan = Object.keys(changes).some(key => detectionKeys.has(key) || key === "enabled");
       if (needsRescan) void reloadAndRescan();
