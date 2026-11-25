@@ -109,8 +109,18 @@ document.getElementById("rescan").addEventListener("click", async () => {
   window.close();
 });
 
-document.getElementById("options").addEventListener("click", () => {
-  chrome.runtime.openOptionsPage();
+const optionsButton = document.getElementById("options");
+optionsButton.addEventListener("click", async () => {
+  if (optionsButton.disabled) return;
+  optionsButton.disabled = true;
+  try {
+    await chrome.runtime.openOptionsPage();
+    window.close();
+  } catch {
+    // Keep the popup usable if the browser rejects the request.
+    optionsButton.disabled = false;
+    optionsButton.textContent = "打开设置失败，请重试";
+  }
 });
 
 initialize();
