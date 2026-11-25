@@ -391,10 +391,15 @@
       const chinese = chineseContextScores(trimmed);
       const chineseLanguage = chinese.hans >= chinese.hant ? "zh-Hans" : "zh-Hant";
       const chineseScore = Math.max(chinese.hans, chinese.hant);
+      // A narrow decorative kaomoji form contains kana-looking arms/mouths,
+      // but is not Japanese lexical evidence. Discount only this known shape
+      // in an otherwise clearly Chinese sentence; never strip ordinary kana.
+      const withoutDecoration = trimmed.replace(/[（(][゜ﾟ°]\s*[-－‐ー]\s*[゜ﾟ°][）)]\s*つ[ロ口]/gu, " ");
+      const decorationStats = withoutDecoration !== trimmed ? analyzeScripts(withoutDecoration) : stats;
       const clearlyChineseSentence =
-        stats.han >= 4 &&
+        decorationStats.han >= 4 &&
         chineseScore >= 3.0 &&
-        stats.kanaDensity < profile.mixedKanaLimit;
+        decorationStats.kanaDensity < profile.mixedKanaLimit;
 
       if (clearlyChineseSentence) {
         return {
@@ -404,6 +409,7 @@
           evidence: [
             `kana:${stats.kana}`,
             `kana-density:${stats.kanaDensity}`,
+            ...(decorationStats !== stats ? ["decorative-kaomoji-discount", `lexical-kana-density:${decorationStats.kanaDensity}`] : []),
             chineseLanguage === "zh-Hans" ? "simplified-phrases" : "traditional-phrases"
           ],
           scriptStats: stats,
