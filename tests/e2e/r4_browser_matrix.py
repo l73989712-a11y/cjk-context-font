@@ -44,14 +44,15 @@ def capture(page,out,label):
         screenshot="PASS"
     except Exception as e:screenshot=repr(e)
     return {"rows":rows,"screenshotCapture":screenshot,"wrappers":page.locator('[data-cjkcf-wrapper="1"]').count()}
-def run(pw,name,exe,url,out):
-    result={"browser":name,"executable":str(exe),"status":"BLOCKED","visualReview":"UNKNOWN"}
+def run(pw,name,exe,url,out,viewport=None):
+    viewport=viewport or {"width":1000,"height":900}
+    result={"browser":name,"executable":str(exe),"viewport":viewport,"status":"BLOCKED","visualReview":"UNKNOWN"}
     if not exe or not Path(exe).is_file():
         result["reason"]="executable unavailable";return result
     profile=Path(tempfile.mkdtemp(prefix="cjkcf-r4-browser-"));ctx=None
     try:
         ctx=pw.chromium.launch_persistent_context(str(profile),executable_path=str(exe),headless=False,chromium_sandbox=True,
-            viewport={"width":1000,"height":900},device_scale_factor=1,
+            viewport=viewport,device_scale_factor=1,
             args=[f"--disable-extensions-except={EXTENSION}",f"--load-extension={EXTENSION}"])
         page=ctx.pages[0] if ctx.pages else ctx.new_page()
         cdp=ctx.new_cdp_session(page)
