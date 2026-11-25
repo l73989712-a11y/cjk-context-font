@@ -709,10 +709,15 @@
           }
 
           diagnostics.increment("addedNodes", record.addedNodes.length);
-          // Revisit only previously styled parents when their child structure changes.
+          // Revisit styled parents to revoke stale styles, and removal-only
+          // changes that may make previously skipped direct text eligible.
           const target = record.target;
           if (settings.safeDomMode && target.nodeType === Node.ELEMENT_NODE &&
-              target.dataset.cjkcfApplied === "1" && !target.dataset.cjkcfManualLanguage) {
+              !target.dataset.cjkcfManualLanguage &&
+              (target.dataset.cjkcfApplied === "1" ||
+               (record.removedNodes.length > 0 && Array.from(target.childNodes).some(node =>
+                 node.nodeType === Node.TEXT_NODE && RE.cjk.test(node.nodeValue ?? "")
+               )))) {
             queueMutationRoot(target);
           }
           for (const node of record.addedNodes) {
@@ -1273,7 +1278,7 @@
   chrome.storage.onChanged.addListener((changes, areaName) => {
     if (areaName === "sync") {
       const detectionKeys = new Set([
-        "ambiguousHan", "minimumTextLength", "maximumTextLength", "ignoreSelectors",
+        "ambiguousHan", "recognitionMode", "minimumTextLength", "maximumTextLength", "ignoreSelectors",
         "processOpenShadowRoots", "observeDynamic", "safeDomMode", "segmentMixedText", "acgTitleHeuristics", "applyLangAttribute"
       ]);
       const needsRescan = Object.keys(changes).some(key => detectionKeys.has(key) || key === "enabled");
