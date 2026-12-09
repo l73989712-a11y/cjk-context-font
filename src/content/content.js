@@ -537,6 +537,25 @@
   // Keep a stable text-node snapshot: aggressive mode can replace the nodes
   // while applying fonts, so a live TreeWalker must not resume through them.
   // Applying the snapshot is split into bounded, cancellable main-thread slices.
+  // Only pre-read simple leaves in safe DOM mode. Complex containers and
+  // replacement mode retain their original sequential classification semantics.
+  function prefetchLeafStyles(job, root, sliceDeadline) {
+    if (!settings.safeDomMode) return;
+    const limit = Math.min(job.nodes.length, job.index + SCAN_SLICE_NODES);
+    for (let index = job.index; index < limit; index += 1) {
+      if (performance.now() >= sliceDeadline) break;
+      const node = job.nodes[index];
+      const parent = node?.parentElement;
+      if (!parent || !root.contains(node) || !shadowScopeAllowed(node)) continue;
+      // Stop at a complex container: it may affect the inherited styling of
+      // later leaves. Do not move its reads ahead of the corresponding writes.
+      if (parent.childNodes.length !== 1 || parent.firstChild !== node) break;
+      if (serifCache.has(parent) || shouldSkip(parent)) continue;
+      isSerif(parent);
+      diagnostics.increment("prefetchedLeafStyles");
+    }
+  }
+
   function scanRoot(root, job, sliceDeadline) {
     const scanStarted = performance.now();
     try {
@@ -587,6 +606,7 @@
         diagnostics.increment("scanNodesDiscovered", visited);
         if (job.iterator) return job;
       }
+      if (job.index < job.nodes.length) prefetchLeafStyles(job, root, sliceDeadline);
       while (job.index < job.nodes.length) {
         if (processed >= SCAN_SLICE_NODES || performance.now() >= sliceDeadline) return job;
         const node = job.nodes[job.index];
