@@ -42,13 +42,15 @@
   let characterFlushDue = Infinity;
   const mutationRoots = new Set();
   let mutationFlushTimer = null;
-  const scanQueue = [];
+  let scanQueue = [];
   const deferredRoots = new Set();
   let scanQueueHead = 0;
   const MAX_SCAN_QUEUE = 2000;
   const MAX_SHADOW_SCAN_ELEMENTS = 2500;
   const SCAN_SLICE_MS = 8;
   const SCAN_SLICE_NODES = 64;
+  const SCAN_DISCOVERY_NODES = 512;
+  let pruneBacklogRequested = false;
   let activeScan = null;
   let queued = new WeakSet();
   let scanScheduled = false;
@@ -562,23 +564,33 @@
             root.nodeType !== Node.DOCUMENT_NODE &&
             root.nodeType !== Node.DOCUMENT_FRAGMENT_NODE) return null;
 
-        const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
-          acceptNode(node) {
-            const parent = node.parentElement;
-            if (!parent || shouldSkip(parent)) return NodeFilter.FILTER_REJECT;
-            return RE.cjk.test(node.nodeValue ?? "")
-              ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT;
-          }
-        });
-        const nodes = [];
-        while (walker.nextNode()) nodes.push(walker.currentNode);
-        job = { root, nodes, index: 0, shadowElements: null, shadowIndex: 0 };
+        // NodeIterator adjusts its position when the page removes nodes.
+        // Discover in bounded slices; do not run an unbounded filtered
+        // TreeWalker.nextNode() across an entire large subtree.
+        job = { root, iterator: document.createNodeIterator(root, NodeFilter.SHOW_ALL),
+          nodes: [], index: 0, shadowElements: null, shadowIndex: 0 };
       }
 
       let processed = 0;
+      if (job.iterator) {
+        let visited = 0;
+        while (visited < SCAN_DISCOVERY_NODES && performance.now() < sliceDeadline) {
+          const node = job.iterator.nextNode();
+          if (!node) {
+            job.iterator = null;
+            break;
+          }
+          visited += 1;
+          if (node.nodeType !== Node.TEXT_NODE || !RE.cjk.test(node.nodeValue ?? "")) continue;
+          if (node.parentElement && !shouldSkip(node.parentElement)) job.nodes.push(node);
+        }
+        diagnostics.increment("scanNodesDiscovered", visited);
+        if (job.iterator) return job;
+      }
       while (job.index < job.nodes.length) {
         if (processed >= SCAN_SLICE_NODES || performance.now() >= sliceDeadline) return job;
-        const node = job.nodes[job.index++];
+        const node = job.nodes[job.index];
+        job.nodes[job.index++] = null; // Release each completed reference.
         if (root.contains(node) && shadowScopeAllowed(node)) processTextNode(node);
         processed += 1;
       }
@@ -609,10 +621,13 @@
   function scheduleDrain() {
     if (scanScheduled) return;
     scanScheduled = true;
-    const schedule = window.requestIdleCallback
-      ? callback => window.requestIdleCallback(callback, { timeout: 500 })
-      : callback => window.setTimeout(() => callback({ timeRemaining: () => 8 }), 16);
-    schedule(drainQueue);
+    // Idle callbacks can be starved by rendering on very large pages.
+    // Continue a bounded slice on a regular timer when work has accumulated.
+    if (activeScan || pendingScanCount() > 64 || !window.requestIdleCallback) {
+      window.setTimeout(() => drainQueue({ timeRemaining: () => 8 }), 16);
+    } else {
+      window.requestIdleCallback(drainQueue, { timeout: 500 });
+    }
   }
 
   function pendingScanCount() {
@@ -684,8 +699,55 @@
     scheduleCharacterFlush(due);
   }
 
+  function connectedScanRoot(root) {
+    return Boolean(root && (root.nodeType === Node.DOCUMENT_NODE ||
+      (root instanceof ShadowRoot ? root.host?.isConnected : root.isConnected)));
+  }
+
+  function pruneDetachedBacklog() {
+    pruneBacklogRequested = false;
+    let removed = 0;
+    // A single removal can invalidate thousands of queued sibling roots.
+    // Compact once per drain rather than retaining each until its turn.
+    for (let index = scanQueueHead; index < scanQueue.length; index += 1) {
+      const root = scanQueue[index];
+      if (root && !connectedScanRoot(root)) {
+        queued.delete(root);
+        scanQueue[index] = null;
+        removed += 1;
+      }
+    }
+    scanQueue = scanQueue.slice(scanQueueHead).filter(Boolean);
+    scanQueueHead = 0;
+    for (const root of deferredRoots) {
+      if (!connectedScanRoot(root)) {
+        deferredRoots.delete(root);
+        queued.delete(root);
+        removed += 1;
+      }
+    }
+    if (activeScan && !connectedScanRoot(activeScan.root)) {
+      activeScan = null;
+      removed += 1;
+    }
+    for (const node of characterTimers.keys()) {
+      if (!node.isConnected) {
+        characterTimers.delete(node);
+        removed += 1;
+      }
+    }
+    for (const node of mutationRoots) {
+      if (!node.isConnected) {
+        mutationRoots.delete(node);
+        removed += 1;
+      }
+    }
+    if (removed) diagnostics.increment("detachedPendingPruned", removed);
+  }
+
   function drainQueue(deadline) {
     scanScheduled = false;
+    if (pruneBacklogRequested) pruneDetachedBacklog();
     refillScanQueue();
     const sliceDeadline = performance.now() + SCAN_SLICE_MS;
     let processed = 0;
@@ -777,6 +839,10 @@
             continue;
           }
 
+          if (record.removedNodes.length && (pendingScanCount() || characterTimers.size || mutationRoots.size)) {
+            pruneBacklogRequested = true;
+            scheduleDrain();
+          }
           diagnostics.increment("addedNodes", record.addedNodes.length);
           // Revisit styled parents to revoke stale styles, and removal-only
           // changes that may make previously skipped direct text eligible.
@@ -823,67 +889,73 @@
     style.setProperty("--cjkcf-ko-serif", settings.koSerif);
   }
 
-  function collectManagedRoots() {
-    const roots = [document];
-    const pending = [document];
-    const seen = new Set([document]);
+  function makeCleanupBudget() {
+    let started = performance.now();
+    let count = 0;
+    return function checkpoint() {
+      count += 1;
+      if (count < 256 && performance.now() - started < SCAN_SLICE_MS) return null;
+      return new Promise(resolve => window.setTimeout(() => {
+        started = performance.now();
+        count = 0;
+        resolve();
+      }, 0));
+    };
+  }
 
-    while (pending.length > 0) {
-      const root = pending.shift();
+  async function collectManagedRoots(checkpoint) {
+    const roots = [document];
+    const seen = new Set(roots);
+    for (let i = 0; i < roots.length; i += 1) {
+      const root = roots[i];
       if (!root?.querySelectorAll) continue;
       for (const element of root.querySelectorAll("*")) {
         const shadowRoot = element.shadowRoot;
         if (shadowRoot && !seen.has(shadowRoot)) {
           seen.add(shadowRoot);
           roots.push(shadowRoot);
-          pending.push(shadowRoot);
         }
+        const pause = checkpoint();
+        if (pause) await pause;
       }
     }
     return roots;
   }
 
-  function queryManagedElements(selector, roots) {
-    const result = [];
-    for (const root of roots) {
-      result.push(...root.querySelectorAll(selector));
-    }
-    return result;
-  }
-
-  function cleanup({ removeManual = false } = {}) {
+  async function cleanup({ removeManual = false } = {}) {
     diagnostics.increment("cleanupRuns");
     cleaning = true;
     document.documentElement.dataset.cjkcfEnabled = "false";
-
-    const roots = collectManagedRoots();
-    const applied = queryManagedElements('[data-cjkcf-applied="1"]', roots);
-    const wrappers = queryManagedElements('[data-cjkcf-wrapper="1"]', roots);
-
-    for (const element of applied) {
-      if (!element.isConnected) continue;
-      clearAppliedElement(element, { removeManual });
-      delete element.dataset.cjkcfApplied;
-    }
-
-    for (const wrapper of wrappers) {
-      if (!wrapper.isConnected) continue;
-      if (!removeManual && wrapper.dataset.cjkcfManualLanguage) {
-        clearAppliedElement(wrapper);
-        continue;
+    const checkpoint = makeCleanupBudget();
+    try {
+      const roots = await collectManagedRoots(checkpoint);
+      for (const root of roots) {
+        for (const element of root.querySelectorAll('[data-cjkcf-applied="1"]')) {
+          if (element.isConnected) {
+            clearAppliedElement(element, { removeManual });
+            delete element.dataset.cjkcfApplied;
+          }
+          const pause = checkpoint();
+          if (pause) await pause;
+        }
       }
-      wrapper.replaceWith(document.createTextNode(wrapper.textContent ?? ""));
-    }
-
-    // Restore the site's original style tree, not just extension-added classes.
-    for (const root of roots) {
-      if (root instanceof ShadowRoot) {
-        for (const style of root.querySelectorAll('style[data-cjkcf-shadow-style="1"]')) style.remove();
+      for (const root of roots) {
+        for (const wrapper of root.querySelectorAll('[data-cjkcf-wrapper="1"]')) {
+          if (wrapper.isConnected) {
+            if (!removeManual && wrapper.dataset.cjkcfManualLanguage) clearAppliedElement(wrapper);
+            else wrapper.replaceWith(document.createTextNode(wrapper.textContent ?? ""));
+          }
+          const pause = checkpoint();
+          if (pause) await pause;
+        }
+        if (root instanceof ShadowRoot) {
+          for (const style of root.querySelectorAll('style[data-cjkcf-shadow-style="1"]')) style.remove();
+        }
       }
+      serifCache = new WeakMap();
+    } finally {
+      cleaning = false;
     }
-
-    serifCache = new WeakMap();
-    cleaning = false;
   }
 
   function currentHost() {
@@ -925,7 +997,16 @@
     return settings.enabled && siteConfig.enabled !== false;
   }
 
-  async function reloadAndRescan({ removeManual = false } = {}) {
+  let reloadChain = Promise.resolve();
+  function reloadAndRescan(options = {}) {
+    reloadChain = reloadChain.then(() => performReload(options)).catch(error => {
+      diagnostics.noteError(error);
+      console.error("[CJK Context Font] Reload failed:", error);
+    });
+    return reloadChain;
+  }
+
+  async function performReload({ removeManual = false } = {}) {
     await Promise.all([loadSettings(), loadLocalState()]);
     classificationRevision += 1;
     textEngine.clearCache();
@@ -943,11 +1024,12 @@
     characterFlushDue = Infinity;
     characterTimers.clear();
     deferredRoots.clear();
+    pruneBacklogRequested = false;
     activeScan = null;
     scanQueue.length = 0;
     scanQueueHead = 0;
     queued = new WeakSet();
-    cleanup({ removeManual });
+    await cleanup({ removeManual });
     document.documentElement.dataset.cjkcfEnabled = effectiveEnabled() ? "true" : "false";
     if (effectiveEnabled()) {
       enqueueScan(document);
