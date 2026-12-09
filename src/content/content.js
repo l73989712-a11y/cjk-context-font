@@ -36,10 +36,14 @@
   let lastContextTarget = null;
   let observedRoots = new WeakSet();
   let serifCache = new WeakMap();
-  const characterTimers = new WeakMap();
+  const characterTimers = new Map();
+  const CHARACTER_MAX_WAIT_MS = 1000;
+  let characterFlushTimer = null;
+  let characterFlushDue = Infinity;
   const mutationRoots = new Set();
   let mutationFlushTimer = null;
   const scanQueue = [];
+  const deferredRoots = new Set();
   let scanQueueHead = 0;
   const MAX_SCAN_QUEUE = 2000;
   const MAX_SHADOW_SCAN_ELEMENTS = 2500;
@@ -611,34 +615,78 @@
     schedule(drainQueue);
   }
 
+  function pendingScanCount() {
+    return scanQueue.length - scanQueueHead + deferredRoots.size + (activeScan ? 1 : 0);
+  }
+
   function enqueueScan(root) {
     if (!root || queued.has(root) || !shadowScopeAllowed(root)) return;
     if (root.nodeType === Node.ELEMENT_NODE && !root.isConnected) return;
     if (root.nodeType === Node.TEXT_NODE && !root.isConnected) return;
     if (root instanceof ShadowRoot && !root.host?.isConnected) return;
-    if (scanQueue.length - scanQueueHead >= MAX_SCAN_QUEUE) {
-      diagnostics.increment("queueDrops");
-      return;
-    }
     queued.add(root);
-    scanQueue.push(root);
-    diagnostics.noteQueue(scanQueue.length - scanQueueHead);
+    // Keep the ready queue bounded, but never silently discard a valid update.
+    // Deferred roots retain exact text-node identity (including Latin transitions).
+    if (deferredRoots.size || scanQueue.length - scanQueueHead >= MAX_SCAN_QUEUE) {
+      deferredRoots.add(root);
+      diagnostics.increment("queueDeferred");
+    } else {
+      scanQueue.push(root);
+    }
+    diagnostics.noteQueue(pendingScanCount());
     scheduleDrain();
+  }
+
+  function refillScanQueue() {
+    let moved = 0;
+    for (const root of deferredRoots) {
+      if (moved >= 64 || scanQueue.length - scanQueueHead >= MAX_SCAN_QUEUE) break;
+      deferredRoots.delete(root);
+      scanQueue.push(root);
+      moved += 1;
+    }
+  }
+
+  function scheduleCharacterFlush(due) {
+    if (characterFlushTimer !== null && characterFlushDue <= due) return;
+    if (characterFlushTimer !== null) window.clearTimeout(characterFlushTimer);
+    characterFlushDue = due;
+    characterFlushTimer = window.setTimeout(flushCharacterScans, Math.max(0, due - performance.now()));
+  }
+
+  function flushCharacterScans() {
+    characterFlushTimer = null;
+    characterFlushDue = Infinity;
+    const now = performance.now();
+    let nextDue = Infinity;
+    for (const [node, entry] of characterTimers) {
+      if (!node.isConnected || !shadowScopeAllowed(node) || isProtectedMutationArea(node)) {
+        characterTimers.delete(node);
+        continue;
+      }
+      if (entry.due <= now) {
+        characterTimers.delete(node);
+        enqueueScan(node);
+      } else {
+        nextDue = Math.min(nextDue, entry.due);
+      }
+    }
+    if (nextDue !== Infinity) scheduleCharacterFlush(nextDue);
   }
 
   function debounceCharacterScan(textNode) {
     if (isProtectedMutationArea(textNode) || !shadowScopeAllowed(textNode)) return;
-    const existing = characterTimers.get(textNode);
-    if (existing !== undefined) window.clearTimeout(existing);
-    const timer = window.setTimeout(() => {
-      characterTimers.delete(textNode);
-      enqueueScan(textNode);
-    }, adapter.characterDebounceMs);
-    characterTimers.set(textNode, timer);
+    const now = performance.now();
+    const first = characterTimers.get(textNode)?.first ?? now;
+    // A continuous stream must not postpone recognition indefinitely.
+    const due = Math.min(now + adapter.characterDebounceMs, first + CHARACTER_MAX_WAIT_MS);
+    characterTimers.set(textNode, { first, due });
+    scheduleCharacterFlush(due);
   }
 
   function drainQueue(deadline) {
     scanScheduled = false;
+    refillScanQueue();
     const sliceDeadline = performance.now() + SCAN_SLICE_MS;
     let processed = 0;
 
@@ -654,7 +702,7 @@
       const remaining = scanRoot(root, job, sliceDeadline);
       activeScan = remaining ? { root, job: remaining } : null;
       processed += 1;
-      if (activeScan || processed >= 8 || performance.now() >= sliceDeadline ||
+      if (activeScan || processed >= 64 || performance.now() >= sliceDeadline ||
           (deadline.timeRemaining && deadline.timeRemaining() < 2)) break;
     }
 
@@ -665,7 +713,7 @@
       scanQueue.splice(0, scanQueueHead);
       scanQueueHead = 0;
     }
-    if (activeScan || scanQueueHead < scanQueue.length) scheduleDrain();
+    if (activeScan || scanQueueHead < scanQueue.length || deferredRoots.size) scheduleDrain();
   }
 
   function queueMutationRoot(node) {
@@ -684,26 +732,31 @@
   function flushMutationRoots() {
     mutationFlushTimer = null;
     diagnostics.increment("mutationFlushes");
-    const candidates = [...mutationRoots].filter(node => {
-      if (node.nodeType === Node.ELEMENT_NODE || node.nodeType === Node.TEXT_NODE) {
-        return node.isConnected && !isProtectedMutationArea(node);
-      }
-      return false;
-    });
+    const candidates = [...mutationRoots].filter(node =>
+      (node.nodeType === Node.ELEMENT_NODE || node.nodeType === Node.TEXT_NODE) &&
+      node.isConnected && !isProtectedMutationArea(node) && shadowScopeAllowed(node)
+    );
     mutationRoots.clear();
 
-    const candidateElements = candidates.map(node =>
-      node.nodeType === Node.TEXT_NODE ? node.parentElement : node
-    ).filter(Boolean);
-
+    const elementRoots = new Set(candidates.filter(node => node.nodeType === Node.ELEMENT_NODE));
     for (const node of candidates) {
-      const element = node.nodeType === Node.TEXT_NODE ? node.parentElement : node;
-      if (!element) continue;
-
-      const coveredByAncestor = candidateElements.some(other =>
-        other !== element && other.contains(element)
-      );
-      if (!coveredByAncestor) enqueueScan(node);
+      // Preserve explicit stale-marker cleanup and non-CJK text changes: an
+      // ancestor's CJK-only walker cannot replace those exact-node scans.
+      if ((node.nodeType === Node.TEXT_NODE && !RE.cjk.test(node.nodeValue ?? "")) ||
+          (node.nodeType === Node.ELEMENT_NODE && node.dataset.cjkcfApplied === "1")) {
+        enqueueScan(node);
+        continue;
+      }
+      let ancestor = node.parentElement;
+      let covered = false;
+      while (ancestor) {
+        if (elementRoots.has(ancestor)) {
+          covered = true;
+          break;
+        }
+        ancestor = ancestor.parentElement;
+      }
+      if (!covered) enqueueScan(node);
     }
   }
 
@@ -885,6 +938,11 @@
     if (mutationFlushTimer !== null) window.clearTimeout(mutationFlushTimer);
     mutationFlushTimer = null;
     mutationRoots.clear();
+    if (characterFlushTimer !== null) window.clearTimeout(characterFlushTimer);
+    characterFlushTimer = null;
+    characterFlushDue = Infinity;
+    characterTimers.clear();
+    deferredRoots.clear();
     activeScan = null;
     scanQueue.length = 0;
     scanQueueHead = 0;
@@ -1190,7 +1248,9 @@
       safeDomMode: settings.safeDomMode,
       observeDynamic: settings.observeDynamic,
       adapterId: adapter.id,
-      queueLength: Math.max(0, scanQueue.length - scanQueueHead) + (activeScan ? 1 : 0),
+      queueLength: pendingScanCount(),
+      deferredQueueLength: deferredRoots.size,
+      pendingCharacterTimers: characterTimers.size,
       pendingMutationRoots: mutationRoots.size,
       managedElements: document.querySelectorAll('[data-cjkcf-applied="1"]').length,
       generatedWrappers: document.querySelectorAll('[data-cjkcf-wrapper="1"]').length,
