@@ -9,7 +9,7 @@
   const ADAPTERS = Object.freeze([
     Object.freeze({
       id: "bilibili",
-      names: ["bilibili.com", "www.bilibili.com", "t.bilibili.com", "space.bilibili.com"],
+      names: ["bilibili.com", "www.bilibili.com", "t.bilibili.com", "space.bilibili.com", "search.bilibili.com"],
       mutationDelayMs: 320,
       characterDebounceMs: 280,
       titleSelectors: [".bili-video-card__info--tit", ".video-title", "h1"],
@@ -92,5 +92,13 @@
     return "other";
   }
 
-  return Object.freeze({ ADAPTERS, GENERIC, resolve, roleFor });
+  function isSearchHighlight(parent, child, host) {
+    return normalizeHost(host) === "search.bilibili.com" &&
+      parent?.tagName === "H3" &&
+      parent.matches(".bili-video-card__info--tit") &&
+      child?.parentElement === parent &&
+      child.matches("em.keyword");
+  }
+
+  return Object.freeze({ ADAPTERS, GENERIC, resolve, roleFor, isSearchHighlight });
 });

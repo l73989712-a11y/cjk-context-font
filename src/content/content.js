@@ -349,6 +349,11 @@
     // layout nodes such as <wbr>/<br>; rich children remain protected.
     for (const child of parent.querySelectorAll("*")) {
       if (child.tagName === "WBR" || child.tagName === "BR") continue;
+      if (SiteAdapters.isSearchHighlight(parent, child, location.hostname) &&
+          !shouldSkip(child) && !child.hasAttribute("lang") &&
+          !child.hasAttribute("dir") && !child.hasAttribute("contenteditable") &&
+          !child.hasAttribute("style") && !child.dataset.cjkcfManualLanguage &&
+          child.childElementCount === 0) continue;
       if (RE.cjk.test(child.textContent ?? "")) {
         diagnostics.increment("complexContainerRejected");
         return null;
@@ -404,6 +409,14 @@
     }
 
     const parent = textNode.parentElement;
+    if (settings.safeDomMode && parent && SiteAdapters.isSearchHighlight(parent.parentElement, parent, location.hostname)) {
+      const title = parent.parentElement;
+      if (!shouldSkip(title) && !title.dataset.cjkcfManualLanguage) {
+        const titleResult = classifySafeDomContainer(title);
+        if (titleResult) applyClassification(title, titleResult, isSerif(title), true);
+        else clearStaleAutomaticClassification(title);
+      }
+    }
     if (!parent || shouldSkip(parent)) {
       diagnostics.increment("textNodesSkipped");
       return;
@@ -867,6 +880,10 @@
           // Revisit styled parents to revoke stale styles, and removal-only
           // changes that may make previously skipped direct text eligible.
           const target = record.target;
+          if (settings.safeDomMode && target.nodeType === Node.ELEMENT_NODE &&
+              SiteAdapters.isSearchHighlight(target.parentElement, target, location.hostname)) {
+            queueMutationRoot(target.parentElement);
+          }
           if (settings.safeDomMode && target.nodeType === Node.ELEMENT_NODE &&
               !target.dataset.cjkcfManualLanguage &&
               (target.dataset.cjkcfApplied === "1" ||
