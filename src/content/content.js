@@ -43,7 +43,10 @@
   let scanQueueHead = 0;
   const MAX_SCAN_QUEUE = 2000;
   const MAX_SHADOW_SCAN_ELEMENTS = 2500;
-  const queued = new WeakSet();
+  const SCAN_SLICE_MS = 8;
+  const SCAN_SLICE_NODES = 64;
+  let activeScan = null;
+  let queued = new WeakSet();
   let scanScheduled = false;
   let cleaning = false;
   const diagnostics = Diagnostics.create({
@@ -525,67 +528,75 @@
     shadowRoot.prepend(style);
   }
 
-  function scanRoot(root) {
+  // Keep a stable text-node snapshot: aggressive mode can replace the nodes
+  // while applying fonts, so a live TreeWalker must not resume through them.
+  // Applying the snapshot is split into bounded, cancellable main-thread slices.
+  function scanRoot(root, job, sliceDeadline) {
     const scanStarted = performance.now();
-    diagnostics.increment("scanRoots");
     try {
-    if (cleaning || !settings.enabled || siteConfig.enabled === false || !root) return;
-    if (root.nodeType === Node.ELEMENT_NODE && !root.isConnected) return;
-    if (root.nodeType === Node.TEXT_NODE && !root.isConnected) return;
-    if (root instanceof ShadowRoot && !root.host?.isConnected) return;
-    if (!shadowScopeAllowed(root)) return;
+      if (cleaning || !settings.enabled || siteConfig.enabled === false || !root) return null;
+      if (root.nodeType === Node.ELEMENT_NODE && !root.isConnected) return null;
+      if (root.nodeType === Node.TEXT_NODE && !root.isConnected) return null;
+      if (root instanceof ShadowRoot && !root.host?.isConnected) return null;
+      if (!shadowScopeAllowed(root)) return null;
 
-    if (root.nodeType === Node.TEXT_NODE) {
-      processTextNode(root);
-      return;
-    }
+      if (!job) {
+        diagnostics.increment("scanRoots");
+        if (root.nodeType === Node.TEXT_NODE) {
+          processTextNode(root);
+          return null;
+        }
+        if (root instanceof ShadowRoot) ensureShadowStyle(root);
+        if (settings.safeDomMode && root.nodeType === Node.ELEMENT_NODE &&
+            root.dataset.cjkcfApplied === "1" && !shouldSkip(root) &&
+            !Array.from(root.childNodes).some(node =>
+              node.nodeType === Node.TEXT_NODE && RE.cjk.test(node.nodeValue ?? "")
+            )) {
+          clearStaleAutomaticClassification(root);
+        }
+        if (root.nodeType !== Node.ELEMENT_NODE &&
+            root.nodeType !== Node.DOCUMENT_NODE &&
+            root.nodeType !== Node.DOCUMENT_FRAGMENT_NODE) return null;
 
-    if (root instanceof ShadowRoot) ensureShadowStyle(root);
+        const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+          acceptNode(node) {
+            const parent = node.parentElement;
+            if (!parent || shouldSkip(parent)) return NodeFilter.FILTER_REJECT;
+            return RE.cjk.test(node.nodeValue ?? "")
+              ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT;
+          }
+        });
+        const nodes = [];
+        while (walker.nextNode()) nodes.push(walker.currentNode);
+        job = { root, nodes, index: 0, shadowElements: null, shadowIndex: 0 };
+      }
 
-    // A removal-only mutation may leave no CJK text for the walker to visit.
-    if (settings.safeDomMode && root.nodeType === Node.ELEMENT_NODE &&
-        root.dataset.cjkcfApplied === "1" && !shouldSkip(root) &&
-        !Array.from(root.childNodes).some(node =>
-          node.nodeType === Node.TEXT_NODE && RE.cjk.test(node.nodeValue ?? "")
-        )) {
-      clearStaleAutomaticClassification(root);
-    }
+      let processed = 0;
+      while (job.index < job.nodes.length) {
+        if (processed >= SCAN_SLICE_NODES || performance.now() >= sliceDeadline) return job;
+        const node = job.nodes[job.index++];
+        if (root.contains(node) && shadowScopeAllowed(node)) processTextNode(node);
+        processed += 1;
+      }
+      // Release references to processed text before inspecting shadow hosts.
+      job.nodes = [];
+      job.index = 0;
 
-    if (
-      root.nodeType !== Node.ELEMENT_NODE &&
-      root.nodeType !== Node.DOCUMENT_NODE &&
-      root.nodeType !== Node.DOCUMENT_FRAGMENT_NODE
-    ) return;
-
-    const walker = document.createTreeWalker(
-      root,
-      NodeFilter.SHOW_TEXT,
-      {
-        acceptNode(node) {
-          const parent = node.parentElement;
-          if (!parent || shouldSkip(parent)) return NodeFilter.FILTER_REJECT;
-          return RE.cjk.test(node.nodeValue ?? "")
-            ? NodeFilter.FILTER_ACCEPT
-            : NodeFilter.FILTER_REJECT;
+      if (settings.processOpenShadowRoots && root.querySelectorAll) {
+        if (!job.shadowElements) {
+          if (performance.now() >= sliceDeadline) return job;
+          if (root.nodeType === Node.ELEMENT_NODE) discoverShadow(root);
+          job.shadowElements = root.querySelectorAll("*");
+        }
+        const limit = Math.min(job.shadowElements.length, MAX_SHADOW_SCAN_ELEMENTS);
+        while (job.shadowIndex < limit) {
+          if (processed >= SCAN_SLICE_NODES || performance.now() >= sliceDeadline) return job;
+          const element = job.shadowElements[job.shadowIndex++];
+          if (element.isConnected && root.contains(element) && element.shadowRoot) discoverShadow(element);
+          processed += 1;
         }
       }
-    );
-
-    const nodes = [];
-    while (walker.nextNode()) nodes.push(walker.currentNode);
-    for (const node of nodes) processTextNode(node);
-
-    if (settings.processOpenShadowRoots && root.querySelectorAll) {
-      // querySelectorAll does not include the root itself; newly inserted hosts
-      // may be queued directly rather than through a document scan.
-      if (root.nodeType === Node.ELEMENT_NODE) discoverShadow(root);
-      let inspected = 0;
-      for (const element of root.querySelectorAll("*")) {
-        inspected += 1;
-        if (inspected > MAX_SHADOW_SCAN_ELEMENTS) break;
-        if (element.shadowRoot) discoverShadow(element);
-      }
-    }
+      return null;
     } finally {
       diagnostics.noteScan(performance.now() - scanStarted);
     }
@@ -628,17 +639,23 @@
 
   function drainQueue(deadline) {
     scanScheduled = false;
+    const sliceDeadline = performance.now() + SCAN_SLICE_MS;
     let processed = 0;
 
-    while (scanQueueHead < scanQueue.length) {
-      const root = scanQueue[scanQueueHead];
-      scanQueue[scanQueueHead] = null;
-      scanQueueHead += 1;
-      queued.delete(root);
-      scanRoot(root);
+    while (activeScan || scanQueueHead < scanQueue.length) {
+      if (!activeScan) {
+        const root = scanQueue[scanQueueHead];
+        scanQueue[scanQueueHead] = null;
+        scanQueueHead += 1;
+        queued.delete(root);
+        activeScan = { root, job: null };
+      }
+      const { root, job } = activeScan;
+      const remaining = scanRoot(root, job, sliceDeadline);
+      activeScan = remaining ? { root, job: remaining } : null;
       processed += 1;
-
-      if (processed >= 8 || (deadline.timeRemaining && deadline.timeRemaining() < 2)) break;
+      if (activeScan || processed >= 8 || performance.now() >= sliceDeadline ||
+          (deadline.timeRemaining && deadline.timeRemaining() < 2)) break;
     }
 
     if (scanQueueHead >= scanQueue.length) {
@@ -648,8 +665,7 @@
       scanQueue.splice(0, scanQueueHead);
       scanQueueHead = 0;
     }
-
-    if (scanQueueHead < scanQueue.length) scheduleDrain();
+    if (activeScan || scanQueueHead < scanQueue.length) scheduleDrain();
   }
 
   function queueMutationRoot(node) {
@@ -869,6 +885,10 @@
     if (mutationFlushTimer !== null) window.clearTimeout(mutationFlushTimer);
     mutationFlushTimer = null;
     mutationRoots.clear();
+    activeScan = null;
+    scanQueue.length = 0;
+    scanQueueHead = 0;
+    queued = new WeakSet();
     cleanup({ removeManual });
     document.documentElement.dataset.cjkcfEnabled = effectiveEnabled() ? "true" : "false";
     if (effectiveEnabled()) {
@@ -1170,7 +1190,7 @@
       safeDomMode: settings.safeDomMode,
       observeDynamic: settings.observeDynamic,
       adapterId: adapter.id,
-      queueLength: Math.max(0, scanQueue.length - scanQueueHead),
+      queueLength: Math.max(0, scanQueue.length - scanQueueHead) + (activeScan ? 1 : 0),
       pendingMutationRoots: mutationRoots.size,
       managedElements: document.querySelectorAll('[data-cjkcf-applied="1"]').length,
       generatedWrappers: document.querySelectorAll('[data-cjkcf-wrapper="1"]').length,
