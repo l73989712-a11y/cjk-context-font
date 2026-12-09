@@ -46,7 +46,6 @@
   const deferredRoots = new Set();
   let scanQueueHead = 0;
   const MAX_SCAN_QUEUE = 2000;
-  const MAX_SHADOW_SCAN_ELEMENTS = 2500;
   const SCAN_SLICE_MS = 8;
   const SCAN_SLICE_NODES = 64;
   const SCAN_DISCOVERY_NODES = 512;
@@ -600,7 +599,7 @@
         // Discover in bounded slices; do not run an unbounded filtered
         // TreeWalker.nextNode() across an entire large subtree.
         job = { root, iterator: document.createNodeIterator(root, NodeFilter.SHOW_ALL),
-          nodes: [], index: 0, shadowElements: null, shadowIndex: 0 };
+          nodes: [], index: 0, shadowIterator: null };
       }
 
       let processed = 0;
@@ -632,18 +631,18 @@
       job.index = 0;
 
       if (settings.processOpenShadowRoots && root.querySelectorAll) {
-        if (!job.shadowElements) {
+        if (!job.shadowIterator) {
           if (performance.now() >= sliceDeadline) return job;
-          if (root.nodeType === Node.ELEMENT_NODE) discoverShadow(root);
-          job.shadowElements = root.querySelectorAll("*");
+          job.shadowIterator = document.createNodeIterator(root, NodeFilter.SHOW_ELEMENT);
         }
-        const limit = Math.min(job.shadowElements.length, MAX_SHADOW_SCAN_ELEMENTS);
-        while (job.shadowIndex < limit) {
-          if (processed >= SCAN_SLICE_NODES || performance.now() >= sliceDeadline) return job;
-          const element = job.shadowElements[job.shadowIndex++];
+        let visited = 0;
+        while (visited < SCAN_DISCOVERY_NODES && performance.now() < sliceDeadline) {
+          const element = job.shadowIterator.nextNode();
+          if (!element) return null;
           if (element.isConnected && root.contains(element) && element.shadowRoot) discoverShadow(element);
-          processed += 1;
+          visited += 1;
         }
+        return job;
       }
       return null;
     } finally {
