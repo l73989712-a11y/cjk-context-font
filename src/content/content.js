@@ -1017,13 +1017,35 @@
     return settings.enabled && siteConfig.enabled !== false;
   }
 
-  let reloadChain = Promise.resolve();
+  let reloadTask = null;
+  let pendingReload = null;
   function reloadAndRescan(options = {}) {
-    reloadChain = reloadChain.then(() => performReload(options)).catch(error => {
-      diagnostics.noteError(error);
-      console.error("[CJK Context Font] Reload failed:", error);
-    });
-    return reloadChain;
+    diagnostics.increment("reloadRequests");
+    if (pendingReload || reloadTask) diagnostics.increment("reloadCoalesced");
+    pendingReload = {
+      removeManual: Boolean(pendingReload?.removeManual || options.removeManual)
+    };
+    if (!reloadTask) {
+      reloadTask = (async () => {
+        while (pendingReload) {
+          // Batch nearby changes; read the latest settings for each pass.
+          await new Promise(resolve => setTimeout(resolve, 80));
+          const next = pendingReload;
+          pendingReload = null;
+          try {
+            diagnostics.increment("reloadPasses");
+            await performReload(next);
+          } catch (error) {
+            diagnostics.noteError(error);
+            console.error("[CJK Context Font] Reload failed:", error);
+          }
+        }
+      })().finally(() => {
+        reloadTask = null;
+        if (pendingReload) reloadAndRescan(pendingReload);
+      });
+    }
+    return reloadTask;
   }
 
   async function performReload({ removeManual = false } = {}) {
@@ -1050,6 +1072,9 @@
     scanQueueHead = 0;
     queued = new WeakSet();
     await cleanup({ removeManual });
+    // A newer request will load the latest settings. Avoid starting a scan
+    // with a configuration already known to be superseded.
+    if (pendingReload) return;
     document.documentElement.dataset.cjkcfEnabled = effectiveEnabled() ? "true" : "false";
     if (effectiveEnabled()) {
       enqueueScan(document);
