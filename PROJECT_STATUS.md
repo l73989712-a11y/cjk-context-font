@@ -24,7 +24,9 @@ Updated 2026-12-10. `main` is synchronized at v1.3.1 (`git log` is authoritative
   - `tests/e2e/test_extension.py` — core DOM/dynamic regression PASS (`processed: 817`, no wrappers).
   - `tests/e2e/manual_corrections.py` — 16/16 PASS (inspect toast now includes font status).
   - `tests/e2e/v11_ui_features.py` — 14/14 PASS (new popup missing-font warning check).
+  - `tests/e2e/r4_chrome_ui_smoke.py` — real Chrome Stable "Load unpacked" PASS, isolated profile, `Noto Sans JP` for ja and `Microsoft YaHei UI` for zh-Hans actually applied.
   - Evidence: `evidence/v131/`.
+- **Remote**: `fix/v1.3.1-review-hardening` pushed, `main` fast-forwarded, tag `v1.3.1` pushed, GitHub Release v1.3.1 published with both ZIPs; Test + Release workflows green.
 
 ## Known limitations
 
