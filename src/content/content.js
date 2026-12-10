@@ -1209,7 +1209,7 @@
     return parts.join(" > ") || null;
   }
 
-  function showToast(message) {
+  function showToast(message, durationMs = 2600) {
     const old = document.getElementById("cjkcf-toast-host");
     old?.remove();
 
@@ -1222,7 +1222,7 @@
     box.style.cssText = "max-width:min(560px,calc(100vw - 32px));padding:10px 14px;border-radius:9px;background:rgba(20,20,20,.92);color:white;font:14px/1.5 system-ui,-apple-system,Segoe UI,sans-serif;box-shadow:0 5px 24px rgba(0,0,0,.25)";
     shadow.append(box);
     document.documentElement.append(host);
-    window.setTimeout(() => host.remove(), 2600);
+    window.setTimeout(() => host.remove(), durationMs);
   }
 
   function applyManualToElement(element, language) {
@@ -1440,6 +1440,56 @@
       : `删除失败：${response?.error ?? "未知错误"}`);
   }
 
+  const INSPECT_LANGUAGE_NAMES = Object.freeze({
+    ja: "日文",
+    "zh-Hans": "简体中文",
+    "zh-Hant": "繁体中文",
+    ko: "韩文"
+  });
+
+  function inspectAtContext() {
+    if (isProtectedManualTarget(lastContextTarget)) {
+      showToast("受保护区域（代码 / 注音 / 编辑器 / 忽略规则），扩展不会修改此元素。", 4200);
+      return;
+    }
+    const target = findContextElement(lastContextTarget);
+    if (!target) {
+      showToast("当前位置未找到可识别的 CJK 文本元素。", 3600);
+      return;
+    }
+    const appliedEl = target.closest?.('[data-cjkcf-applied="1"]') ?? (target.dataset?.cjkcfApplied === "1" ? target : null);
+    if (appliedEl?.dataset?.cjkcfLanguage) {
+      const lang = appliedEl.dataset.cjkcfLanguage;
+      const langLabel = INSPECT_LANGUAGE_NAMES[lang] ?? lang;
+      const reason = appliedEl.dataset.cjkcfReason || "auto";
+      const conf = appliedEl.dataset.cjkcfConfidence ? `${Math.round(Number(appliedEl.dataset.cjkcfConfidence) * 100)}%` : "";
+      const styleLabel = appliedEl.classList.contains("cjkcf-serif") ? "衬线" : "无衬线";
+      showToast(`识别结果：${langLabel}${conf ? `（${conf}）` : ""} · 依据：${reason} · 样式：${styleLabel}`, 4500);
+      return;
+    }
+    const sample = (target.textContent ?? "").trim().slice(0, 120);
+    if (!RE.cjk.test(sample)) {
+      showToast("当前元素不含中日韩文字，无需处理。", 3600);
+      return;
+    }
+    showToast(effectiveEnabled()
+      ? "未应用字体（纯汉字证据不足或低于识别阈值；可通过右键或词典手动指定）。"
+      : "当前网站已停用 CJK Context Font。", 4200);
+  }
+
+  async function toggleCurrentSite() {
+    const host = currentHost();
+    if (!host) return { ok: false };
+    const local = await chrome.storage.local.get({ siteConfigs: {} });
+    const configs = local.siteConfigs && typeof local.siteConfigs === "object" ? { ...local.siteConfigs } : {};
+    const current = configs[host] ?? { enabled: true, defaultLanguage: "auto" };
+    const nextEnabled = current.enabled === false;
+    configs[host] = { ...current, enabled: nextEnabled };
+    await chrome.storage.local.set({ siteConfigs: configs });
+    showToast(nextEnabled ? `已在 ${host} 启用 CJK Context Font。` : `已在 ${host} 停用 CJK Context Font。`, 2800);
+    return { ok: true, host, enabled: nextEnabled };
+  }
+
   function getDiagnosticSnapshot() {
     return diagnostics.snapshot({
       enabled: effectiveEnabled(),
@@ -1511,6 +1561,8 @@
           await saveDictionaryAtContext(message.language, message.scope);
         } else if (message.action === "remove-matching-dictionary") {
           await removeMatchingDictionaryAtContext();
+        } else if (message.action === "inspect") {
+          inspectAtContext();
         }
         lastContextTarget = null;
         sendResponse({ ok: true });
@@ -1556,6 +1608,13 @@
       void reloadAndRescan();
       sendResponse({ ok: true });
       return false;
+    }
+
+    if (message?.type === "CJKCF_TOGGLE_SITE") {
+      toggleCurrentSite()
+        .then(result => sendResponse(result))
+        .catch(error => sendResponse({ ok: false, error: error.message }));
+      return true;
     }
 
     return false;

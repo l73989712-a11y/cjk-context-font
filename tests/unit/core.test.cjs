@@ -137,3 +137,12 @@ test("日文特有新字体可在均衡模式下准确识别且不误判简繁�
   assert.equal(Core.analyzeScripts("這個影片真的很好看").japaneseShinjitaiHints, 0);
   assert.equal(Core.analyzeScripts("鬼滅之刃").japaneseShinjitaiHints, 0);
 });
+
+test("严格简体扩展字表提升中文短词识别且不误判日文汉字", () => {
+  for (const term of ["系统设计资讯", "翻译选择结果", "评论标签历史", "测试错误备份"]) {
+    const res = Core.classifyText(term, { ...base, recognitionMode: "balanced", acgTitleHeuristics: false });
+    assert.equal(res?.language, "zh-Hans", term);
+  }
+  assert.equal(Core.analyzeScripts("問題設定").simplifiedHints, 0);
+  assert.equal(Core.analyzeScripts("評価記事").simplifiedHints, 0);
+});

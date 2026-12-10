@@ -84,11 +84,28 @@ def main():
                     checks['protectedUnchanged'] = page.evaluate("""()=>['code','ruby','editable','ignored'].every(id=>{
                       const e=document.getElementById(id);return !e.hasAttribute('data-cjkcf-manual-language') && !e.querySelector('[data-cjkcf-wrapper]')
                     })""")
+                    command('#manual', 'inspect')
+                    page.wait_for_timeout(300)
+                    inspect_toast = page.evaluate("()=>document.getElementById('cjkcf-toast-host')?.shadowRoot?.textContent || ''")
+                    checks['inspectAppliedToast'] = '识别结果：日文' in inspect_toast
+                    command('#code', 'inspect')
+                    page.wait_for_timeout(300)
+                    protected_toast = page.evaluate("()=>document.getElementById('cjkcf-toast-host')?.shadowRoot?.textContent || ''")
+                    checks['inspectProtectedToast'] = '受保护区域' in protected_toast
+                    worker.evaluate("""async()=>{const [tab]=await chrome.tabs.query({active:true,currentWindow:true});
+                      return chrome.tabs.sendMessage(tab.id,{type:'CJKCF_TOGGLE_SITE'});}""")
+                    page.wait_for_function("document.documentElement.dataset.cjkcfEnabled==='false'", timeout=8000)
+                    checks['toggleSiteOff'] = page.locator('#manual[data-cjkcf-applied="1"]').count() == 0
+                    worker.evaluate("""async()=>{const [tab]=await chrome.tabs.query({active:true,currentWindow:true});
+                      return chrome.tabs.sendMessage(tab.id,{type:'CJKCF_TOGGLE_SITE'});}""")
+                    page.wait_for_function("document.documentElement.dataset.cjkcfEnabled==='true'", timeout=8000)
+                    page.locator('#manual[data-cjkcf-applied="1"]').wait_for(timeout=8000)
+                    checks['toggleSiteOn'] = True
                 finally:
                     ctx.close()
     except Exception as e:
         result['error'] = repr(e)
-    result['status'] = 'PASS' if len(checks) == 11 and all(checks.values()) and not result.get('error') else 'FAIL'
+    result['status'] = 'PASS' if len(checks) == 15 and all(checks.values()) and not result.get('error') else 'FAIL'
     write_json(args.output / 'manual.json', result)
     print(json.dumps(result, ensure_ascii=True), flush=True)
     return 0 if result['status'] == 'PASS' else 1

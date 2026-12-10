@@ -30,6 +30,7 @@ const MENU_DEFINITIONS = [
   { id: "cjkcf-clear-manual", parentId: MENU_ROOT, title: "清除当前临时标记", contexts: ["all"] },
   { id: "cjkcf-remove-rule", parentId: MENU_ROOT, title: "删除匹配当前元素的站点规则", contexts: ["all"] },
   { id: "cjkcf-separator-2", parentId: MENU_ROOT, type: "separator", contexts: ["all"] },
+  { id: "cjkcf-inspect", parentId: MENU_ROOT, title: "查看当前文字识别结果", contexts: ["all"] },
   { id: "cjkcf-open-options", parentId: MENU_ROOT, title: "打开设置", contexts: ["all"] }
 ];
 
@@ -159,6 +160,26 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
       type: "CJKCF_CONTEXT_COMMAND",
       action: "remove-matching-rules"
     });
+    return;
+  }
+
+  if (menuId === "cjkcf-inspect") {
+    void sendContextCommand(tab.id, info.frameId, {
+      type: "CJKCF_CONTEXT_COMMAND",
+      action: "inspect"
+    });
+  }
+});
+
+chrome.commands?.onCommand?.addListener(async command => {
+  if (command !== "toggle-site") return;
+  try {
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    if (tab?.id != null) {
+      await chrome.tabs.sendMessage(tab.id, { type: "CJKCF_TOGGLE_SITE" });
+    }
+  } catch (error) {
+    console.debug("[CJK Context Font] 快捷键切换失败：", error);
   }
 });
 
