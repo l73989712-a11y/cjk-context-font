@@ -1,9 +1,14 @@
 # Project status
 
-Updated 2026-12-10. `main` is synchronized at v1.3.2 (`git log` is authoritative).
+Updated 2026-12-11. `main` is synchronized at v1.3.3 (`git log` is authoritative).
 
 ## Working baseline
 
+- **v1.3.3** (coverage + classification):
+  - **iframes are processed**: the content script runs in every frame (`all_frames: true`), so embedded comment widgets and players get fonts too. Page-level queries target `frameId: 0`; subframes follow configuration through `storage.onChanged`; the developer overlay and the loopback test bridge stay top-frame only.
+  - **Decorative kana fix**: a lone `の` inside an otherwise Simplified-Chinese sentence (`空城计の小曲`, `今天の天气不错…`) no longer flips the whole run to Japanese. New reason `lone-kana-simplified-han`, guarded by "no Japanese-only marks, ≤2 kana, Han-dominant, at least one Simplified-only character". `日本語の勉強` still classifies as Japanese.
+  - **Wider live evidence** (2026-12-11, Chromium 1243): NHK news 509/509 ja; Cookpad 258/258 ja; Zenn 231/231 ja; NAVER 249/249 ko with `Noto Sans KR`; YouTube search 182 applied (UI zh-Hans with YaHei, ja titles with `Noto Sans JP`, Traditional titles zh-Hant); Bilibili video + comments 340 applied (ja 2, ko 2 — all correct: `初音ミク`, the language label `한국어`).
+  - `tests/e2e/r8_live_sample_probe.py` gained `--scroll N` for lazy comment feeds plus a pure-Han sample pool and reason histogram; new `tests/e2e/r8_iframe_fonts.py` pins the iframe contract.
 - **v1.3.2** (maintenance) adds:
   - Popup stays in sync while open: global enable, per-site enable and per-site default language follow shortcut/options writes instead of showing stale toggles.
   - `tests/e2e/r8_live_sample_probe.py`: bounded live-site sampling (per-language counts, minority samples, pure-Han false-positive candidates, screenshot, `SKIP` on blocked pages).
@@ -18,28 +23,24 @@ Updated 2026-12-10. `main` is synchronized at v1.3.2 (`git log` is authoritative
   - Deleting site rules only clears manual marks produced by those rules, not unrelated temporary marks.
 - **v1.3.0** baseline: inspect toast, `Alt+Shift+C` site toggle, expanded Simplified-only (+65) and Traditional-only (`錄歷戶檔`) hints, 76 Japanese Shinjitai hints, cross-platform font presets, inline dictionary editing, counts/dirty badge, filters, live storage sync, sanitized rule imports, popup language summary & quick dictionary, 11 site adapters.
 - Local ready-to-load unpacked extension directory: `D:\My_Project_WithAI\CJK\cjk-context-font-r6-performance\dist\chromium`.
-- Formal archives in `dist/`: `cjk-context-font-1.3.2-chromium.zip` and `cjk-context-font-1.3.2-source.zip`.
+- Formal archives in `dist/`: `cjk-context-font-1.3.3-chromium.zip` and `cjk-context-font-1.3.3-source.zip`.
 
-## Completed verification (2026-12-10, v1.3.2)
+## Completed verification (2026-12-11, v1.3.3)
 
 - **Static / docs / release / package**: `npm run check`, `npm run docs:check`, `npm run release:check`, `npm run test:package` all PASS.
-- **Unit**: 59/59 PASS (`npm test`), adding popup live-sync cases on top of the v1.3.1 font-probe and dictionary-path coverage.
+- **Unit**: 61/61 PASS (`npm test`).
 - **Real-browser E2E (Chromium 1243, Playwright)**:
-  - `v11_ui_features.py` — 14/14 PASS, `manual_corrections.py` — 16/16 PASS on the 1.3.2 build.
+  - `v11_ui_features.py` — 14/14 PASS, `manual_corrections.py` — 16/16 PASS on the 1.3.3 build.
   - `test_extension.py` — core DOM/dynamic regression PASS (`processed: 817`, no wrappers).
-  - `r7_bilibili_highlight.py` — 9/9 PASS (search highlight contract).
-  - `r4_chrome_ui_smoke.py` — real Chrome Stable "Load unpacked" PASS, `Noto Sans JP` / `Microsoft YaHei UI` actually applied.
-- **Live sampling (`r8_live_sample_probe.py`, 2026-12-10)**:
-  - Bilibili search (ja keyword): 515 elements applied — ja 16 / zh-Hans 498 / zh-Hant 1; pure-Han false-positive candidates 0; ja samples all contain kana.
-  - Bilibili video page: 94 applied — ja 1 / zh-Hans 93; false positives 0.
-  - Niconico search: only a reduced page was served from this network; 21 of 29 candidates applied, fonts resolved to `Noto Sans JP` + `Meiryo`. Treated as weak evidence.
-- **Large page (on/off, 2 repeats)**: 3000 paragraphs → applied 3000 (1500 ja / 1500 zh-Hans), longest scan 9.4–9.8 ms, worst timer gap 205–261 ms vs 118–171 ms with the extension off; 800 paragraphs → 8.0 ms slices, 118–153 ms gaps. Numbers recorded in `docs/performance.md`.
-- **Remote**: tag `v1.3.2`, GitHub Release published with both ZIPs after green Test + Release workflows.
+  - `r8_iframe_fonts.py` — 8/8 PASS: Chinese parent, iframe child mixing ja/zh-Hans/ko; child classes, `Noto Sans JP` and top-frame state all correct.
+- **Live sampling (`r8_live_sample_probe.py`)**: NHK 509 ja, Cookpad 258 ja, Zenn 231 ja, NAVER 249 ko (`Noto Sans KR`), YouTube 182 (ja 42 / zh-Hans 115 / zh-Hant 25, all matching real titles), Bilibili video with comments 340 (pure-Han false positives 0). Niconico still returns a reduced page from this network.
+- **Remote**: tag `v1.3.3`, GitHub Release published with both ZIPs after green Test + Release workflows.
 
 ## Known limitations
 
-- `test:r1:public` / `test:r2:public` remain manual opt-in; the live probe covers only Bilibili reliably from this network.
+- `test:r1:public` / `test:r2:public` remain manual opt-in; Niconico still serves a reduced page from this network.
 - The 3000-paragraph page still shows a one-off 50–90 ms gap above the extension-off baseline; it comes from applying classes to thousands of nodes at once, not from classification, and has no fix in this release.
+- Subframes read their own host's site config, so a per-site toggle set on the top page does not change `enabled` inside a third-party iframe (global settings still apply there).
 - Site adapters beyond Bilibili/Niconico were not re-sampled this round.
 
 ## Multi-agent handoff notes

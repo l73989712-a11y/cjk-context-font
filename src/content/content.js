@@ -12,6 +12,11 @@
 
   const { DEFAULTS, VALID_LANGUAGES, RE, normalizeLanguageTag } = Core;
 
+  // The content script runs in every frame so embedded comment widgets and
+  // players get the same treatment as the top document. Only the top frame
+  // answers page-level popup queries and owns the developer overlay.
+  const IS_TOP_FRAME = window.top === window;
+
   const LANGUAGE_CLASSES = [
     "cjkcf-ja",
     "cjkcf-zh-hans",
@@ -1555,6 +1560,7 @@
   // opening the extension popup. The bridge is restricted to an explicit test
   // query on loopback pages and never exposes page text or settings.
   function installLocalTestBridge() {
+    if (!IS_TOP_FRAME) return;
     if (!/^(localhost|127\.0\.0\.1)$/u.test(location.hostname)) return;
     if (!new URL(location.href).searchParams.has("cjkcf_test")) return;
     const publish = () => {
@@ -1577,6 +1583,7 @@
   installLocalTestBridge();
 
   function updateDeveloperOverlay() {
+    if (!IS_TOP_FRAME) return;
     if (settings.developerOverlay && effectiveEnabled()) developerOverlay.start();
     else developerOverlay.stop();
   }

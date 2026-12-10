@@ -176,7 +176,8 @@ chrome.commands?.onCommand?.addListener(async command => {
   try {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
     if (tab?.id != null) {
-      await chrome.tabs.sendMessage(tab.id, { type: "CJKCF_TOGGLE_SITE" });
+      // Target the top frame; subframes follow through storage.onChanged.
+      await chrome.tabs.sendMessage(tab.id, { type: "CJKCF_TOGGLE_SITE" }, { frameId: 0 });
     }
   } catch (error) {
     console.debug("[CJK Context Font] 快捷键切换失败：", error);

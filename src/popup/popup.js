@@ -17,7 +17,8 @@ async function activeTab() {
 async function sendToPage(message) {
   if (activeTabId == null) return null;
   try {
-    return await chrome.tabs.sendMessage(activeTabId, message);
+    // Page state always comes from the top frame; subframes only render fonts.
+    return await chrome.tabs.sendMessage(activeTabId, message, { frameId: 0 });
   } catch {
     return null;
   }

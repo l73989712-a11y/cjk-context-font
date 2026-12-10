@@ -37,6 +37,23 @@ test("短日文标题仍由假名判定为日文", () => {
   assert.equal(classify("君の名は很好看").language, "ja");
 });
 
+test("中文里装饰性的单独「の」不会把句子判成日文", () => {
+  const title = classify("08年美国讽刺金曲《朋友的酒》（英语填词cover）“空城计の小曲”");
+  assert.equal(title.language, "zh-Hans");
+  assert.equal(title.reason, "lone-kana-simplified-han");
+
+  const sentence = classify("今天の天气不错，我们出去走走吧");
+  assert.equal(sentence.language, "zh-Hans");
+  assert.equal(sentence.reason, "lone-kana-simplified-han");
+});
+
+test("简体线索不足的日文仍然判为日文", () => {
+  // 日本語の勉強 must stay Japanese: no simplified-only characters here.
+  assert.equal(classify("日本語の勉強").language, "ja");
+  assert.equal(classify("今日の天気はいい").language, "ja");
+  assert.equal(classify("の").language, "ja");
+});
+
 test("韩文是强证据", () => {
   assert.equal(classify("한국어와 漢字").language, "ko");
 });

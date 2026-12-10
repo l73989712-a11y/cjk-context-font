@@ -469,16 +469,32 @@
         chineseScore >= 3.0 &&
         decorationStats.kanaDensity < profile.mixedKanaLimit;
 
-      if (clearlyChineseSentence) {
+      // Chinese-internet writing often drops a single の into an otherwise
+      // Chinese sentence (e.g. 「空城计の小曲」). Japanese never uses simplified
+      // characters, so a simplified hint plus an almost fully Han run is a
+      // reliable signal that the kana is decorative rather than lexical.
+      const loneKanaInSimplifiedChinese =
+        stats.japaneseMarks === 0 &&
+        stats.kana <= 2 &&
+        stats.han >= 4 &&
+        stats.hanDensity >= 0.6 &&
+        stats.simplifiedHints >= 1 &&
+        stats.simplifiedHints > stats.traditionalHints;
+
+      if (clearlyChineseSentence || loneKanaInSimplifiedChinese) {
+        const language = loneKanaInSimplifiedChinese ? "zh-Hans" : chineseLanguage;
         return {
-          language: chineseLanguage,
+          language,
           confidence: Math.min(0.94, 0.78 + chineseScore * 0.025),
-          reason: "mixed-script-chinese-context",
+          reason: loneKanaInSimplifiedChinese && !clearlyChineseSentence
+            ? "lone-kana-simplified-han"
+            : "mixed-script-chinese-context",
           evidence: [
             `kana:${stats.kana}`,
             `kana-density:${stats.kanaDensity}`,
             ...(decorationStats !== stats ? ["decorative-kaomoji-discount", `lexical-kana-density:${decorationStats.kanaDensity}`] : []),
-            chineseLanguage === "zh-Hans" ? "simplified-phrases" : "traditional-phrases"
+            ...(loneKanaInSimplifiedChinese ? [`simplified-hints:${stats.simplifiedHints}`] : []),
+            language === "zh-Hans" ? "simplified-phrases" : "traditional-phrases"
           ],
           scriptStats: stats,
           source: "automatic"

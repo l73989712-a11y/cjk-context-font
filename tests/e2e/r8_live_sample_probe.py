@@ -26,20 +26,29 @@ PRESETS = {
     "bilibili-search": "https://search.bilibili.com/all?keyword=%E6%97%A5%E6%9C%AC%E8%AA%9E",
     "bilibili-video": "https://www.bilibili.com/video/BV1GJ411x7h7",
     "niconico-search": "https://www.nicovideo.jp/search/%E6%97%A5%E6%9C%AC%E8%AA%9E",
+    "youtube-search": "https://www.youtube.com/results?search_query=%E6%97%A5%E6%9C%AC%E8%AA%9E",
+    "nhk-news": "https://www3.nhk.or.jp/news/",
+    "cookpad-search": "https://cookpad.com/search/%E5%8D%B5",
+    "zenn": "https://zenn.dev/",
+    "naver": "https://www.naver.com/",
 }
 
 COLLECT = r"""() => {
   const nodes = [...document.querySelectorAll('[data-cjkcf-applied="1"]')];
   const counts = {ja: 0, "zh-Hans": 0, "zh-Hant": 0, ko: 0, other: 0};
+  const reasons = {};
   const samples = [];
   const minority = {};
   const suspicious = [];
   const kana = /[\u3040-\u30ff]/u;
   const hangul = /[\uac00-\ud7af]/u;
   const han = /[\u3400-\u4dbf\u4e00-\u9fff]/u;
+  const pureHan = {total: 0, ja: 0, ko: 0, examples: []};
   for (const el of nodes) {
     const language = el.dataset.cjkcfLanguage || "other";
     counts[language] = (counts[language] ?? 0) + 1;
+    const reason = el.dataset.cjkcfReason || "none";
+    reasons[reason] = (reasons[reason] ?? 0) + 1;
     if (samples.length < 24) {
       samples.push({
         text: (el.textContent || "").trim().slice(0, 40),
@@ -61,9 +70,16 @@ COLLECT = r"""() => {
       }
     }
     const text = (el.textContent || "").trim();
-    if (text.length > 0 && text.length <= 24) {
-      const pureHan = han.test(text) && !kana.test(text) && !hangul.test(text);
-      if (pureHan && (language === "ja" || language === "ko")) {
+    if (text.length > 0 && han.test(text) && !kana.test(text) && !hangul.test(text)) {
+      pureHan.total += 1;
+      if (language === "ja") pureHan.ja += 1;
+      if (language === "ko") pureHan.ko += 1;
+      if ((language === "ja" || language === "ko") && pureHan.examples.length < 8) {
+        pureHan.examples.push({
+          text: text.slice(0, 30), language, reason: el.dataset.cjkcfReason || null
+        });
+      }
+      if (text.length <= 24 && (language === "ja" || language === "ko")) {
         suspicious.push({kind: "pure-han", text, language, reason: el.dataset.cjkcfReason || null});
       }
     }
@@ -72,8 +88,10 @@ COLLECT = r"""() => {
   return {
     appliedCount: nodes.length,
     counts,
+    reasons,
     samples,
     suspicious: suspicious.slice(0, 12),
+    pureHan,
     diagnostics: raw ? JSON.parse(raw) : null,
     bodyTextLength: (document.body?.innerText || "").length,
     title: document.title.slice(0, 60)
@@ -91,7 +109,7 @@ def settle(worker, timeout_ms=20000):
     return False
 
 
-def probe(pw, output, label, url, executable, settle_ms=2500):
+def probe(pw, output, label, url, executable, settle_ms=2500, scrolls=0):
     profile = Path(tempfile.mkdtemp(prefix="cjkcf-r8-profile-"))
     ctx = None
     record = {"label": label, "status": "SKIP", "url": url}
@@ -116,9 +134,16 @@ def probe(pw, output, label, url, executable, settle_ms=2500):
             record["note"] = "diagnostics queue never drained"
             return record
         page.wait_for_timeout(settle_ms)
+        for _ in range(scrolls):
+            page.mouse.wheel(0, 900)
+            page.wait_for_timeout(700)
+        if scrolls:
+            settle(worker, timeout_ms=12000)
+            page.wait_for_timeout(600)
         data = page.evaluate(COLLECT)
         data["diagnostics"] = diagnostics(worker).get("diagnostics")
         record.update(data)
+        record["scrolls"] = scrolls
         record["elapsedMs"] = round((time.perf_counter() - started) * 1000, 1)
         record["status"] = "PASS" if data.get("appliedCount", 0) > 0 else "SKIP"
         page.screenshot(path=str(output / f"{label}.png"), full_page=False)
@@ -140,6 +165,8 @@ def main():
     parser.add_argument("--preset", action="append", choices=sorted(PRESETS), default=[])
     parser.add_argument("--url", action="append", default=[])
     parser.add_argument("--settle-ms", type=int, default=2500)
+    parser.add_argument("--scroll", type=int, default=0,
+                        help="wheel down N times before collecting (lazy comments/feeds)")
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
     targets = [(name, PRESETS[name]) for name in args.preset] + [
@@ -151,7 +178,7 @@ def main():
     with sync_playwright() as pw:
         for label, url in targets:
             summary["cases"].append(
-                probe(pw, args.output, label, url, args.chromium, args.settle_ms)
+                probe(pw, args.output, label, url, args.chromium, args.settle_ms, args.scroll)
             )
     (args.output / "summary.json").write_text(
         json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8"
@@ -162,6 +189,7 @@ def main():
             "status": case["status"],
             "applied": case.get("appliedCount"),
             "counts": case.get("counts"),
+            "pureHan": case.get("pureHan"),
             "suspicious": len(case.get("suspicious") or []),
             "note": case.get("note"),
         }
