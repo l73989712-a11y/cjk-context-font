@@ -1,6 +1,6 @@
 # Project status
 
-Updated 2026-12-10. The current branch (`codex/usability-baseline`) and `git log` are the authoritative source for the exact revision. Version 1.0.0 is a development candidate approaching release readiness.
+Updated 2026-12-10. `main` and `codex/usability-baseline` are synchronized at v1.0.0 (`git log` is authoritative).
 
 ## Working baseline
 
@@ -19,7 +19,7 @@ Updated 2026-12-10. The current branch (`codex/usability-baseline`) and `git log
 ## Next work & release gates
 
 1. **Real-world public site spot-checks & user feedback**: Exercise live Gemini/ChatGPT/Bilibili/YouTube/Niconico sessions during daily use and tune any remaining font fallback or ambiguous-Han edge cases.
-2. **Merge `codex/usability-baseline` -> `main` & cut v1.0.0 release**: `origin/main` is still at v0.6.0 (`018cedf`). After an independent final diff review and release checklist sign-off (`docs/release-checklist.md`), merge into `main`, tag `v1.0.0` (triggering `.github/workflows/release.yml`), and verify GitHub Release artifacts. No Chrome Web Store submission without separate user authorization.
+2. **v1.0.0 GitHub Release & post-release iteration**: `main` is synced and tagged `v1.0.0` on GitHub. Continue iterating on real-site feedback in feature branches for `1.0.1` / `1.1.0`. No Chrome Web Store submission without separate user authorization.
 3. **Worktree housekeeping**: Once `main` is synced and verified, archive or remove obsolete R1–R5 worktrees only after confirming no unique uncommitted work remains.
 
 ## Multi-agent handoff notes

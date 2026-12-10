@@ -21,4 +21,4 @@ The site probe records the full bounded light-DOM candidate inventory (up to 180
 
 The shadow lifecycle fixture tests nested open roots, protected hosts, late hosts, Japanese/Chinese/Korean CDP fonts, opt-out and global-disable restoration, and dynamic changes after disabling. Default `processOpenShadowRoots: false` is unchanged. The Bilibili opt-in probe uses a disposable profile, waits once for comment readiness, and compares exact text/path matches only. Missing comment components or no paired observations are incomplete evidence, not product failures. The performance smoke runs three interleaved trials per build with 120 nodes and predeclared generous guardrails; it is not a statistical benchmark or whole-site performance claim.
 
-Evidence directories are ignored by Git; preserve prior runs and select a fresh output path. 
+Evidence directories are ignored by Git; preserve prior runs and select a fresh output path.
