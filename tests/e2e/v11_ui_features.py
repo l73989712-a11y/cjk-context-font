@@ -85,10 +85,14 @@ def main() -> int:
                     opts.wait_for_timeout(150)
                     checks["missingFontBadgeWarns"] = "未检测到" in opts.locator('[data-font-status="jaSans"]').inner_text()
 
-                    # Click preset button and verify all font inputs update
+                    # Click preset button and verify all font inputs update + dirty badge appears and clears on save
                     opts.locator('[data-font-preset="noto"]').click()
                     opts.wait_for_timeout(150)
                     checks["fontPresetApplied"] = "Noto Sans CJK JP" in opts.locator("#jaSans").input_value()
+                    checks["dirtyBadgeShowsAndClears"] = opts.locator("#dirtyBadge").is_visible()
+                    opts.locator("#save").click()
+                    opts.wait_for_timeout(200)
+                    checks["dirtyBadgeShowsAndClears"] = checks["dirtyBadgeShowsAndClears"] and not opts.locator("#dirtyBadge").is_visible()
 
                     # Add dictionary entries (one via click, one via Enter) and test filter
                     opts.locator("#dictionaryTerm").fill("紅蓮華")
@@ -97,7 +101,14 @@ def main() -> int:
                     opts.locator("#dictionaryTerm").fill("星海社")
                     opts.locator("#dictionaryTerm").press("Enter")
                     opts.wait_for_timeout(200)
-                    checks["dictionaryAddedViaClickAndEnter"] = opts.locator("#dictionaryList .rule-item").count() == 2
+                    checks["dictionaryAddedViaClickAndEnter"] = (
+                        opts.locator("#dictionaryList .rule-item").count() == 2
+                        and opts.locator("#dictionaryCount").inner_text().strip() == "2"
+                    )
+                    # Inline edit language on first dictionary item
+                    opts.locator("#dictionaryList .inline-select").first.select_option("zh-Hant")
+                    opts.wait_for_timeout(250)
+                    checks["dictionaryInlineEditWorks"] = "繁体中文" in opts.locator("#dictionaryList .rule-item").first.inner_text()
 
                     opts.locator("#dictionaryFilter").fill("星海")
                     opts.wait_for_timeout(150)
@@ -163,7 +174,7 @@ def main() -> int:
     except Exception as exc:
         result["error"] = repr(exc)
 
-    result["status"] = "PASS" if len(checks) == 11 and all(checks.values()) and not result.get("error") else "FAIL"
+    result["status"] = "PASS" if len(checks) == 13 and all(checks.values()) and not result.get("error") else "FAIL"
     write_json(args.output / "v11-ui.json", result)
     print(json.dumps(result, ensure_ascii=True), flush=True)
     return 0 if result["status"] == "PASS" else 1

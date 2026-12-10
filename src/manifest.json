@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "CJK Context Font",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "按网页语境安全选择中日韩字体；本地识别、个人词典、站点规则与稳定 DOM 模式。",
   "permissions": [
     "storage",

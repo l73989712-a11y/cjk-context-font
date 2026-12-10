@@ -98,5 +98,25 @@
     "text": "这部动画的字幕很好",
     "expected": "zh-Hans",
     "category": "simplified"
+  },
+  {
+    "text": "東京駅",
+    "expected": "ja",
+    "category": "japanese-shinjitai"
+  },
+  {
+    "text": "図書館",
+    "expected": "ja",
+    "category": "japanese-shinjitai"
+  },
+  {
+    "text": "経済新聞",
+    "expected": "ja",
+    "category": "japanese-shinjitai"
+  },
+  {
+    "text": "発売予定",
+    "expected": "ja",
+    "category": "japanese-shinjitai"
   }
 ]

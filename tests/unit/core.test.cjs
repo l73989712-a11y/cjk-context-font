@@ -121,3 +121,19 @@ test("分析接口返回文字系统密度和决策解释", () => {
   assert.ok(analysis.scripts.han > 0);
   assert.equal(analysis.result.reason, "mixed-script-chinese-context");
 });
+
+test("日文特有新字体可在均衡模式下准确识别且不误判简繁中文", () => {
+  const balanced = Core.classifyText("東京駅", { ...base, recognitionMode: "balanced", acgTitleHeuristics: false });
+  assert.equal(balanced?.language, "ja");
+  assert.ok(balanced.evidence.includes("japanese-shinjitai:1"));
+
+  const conservativeSingle = Core.classifyText("東京駅", { ...base, recognitionMode: "conservative", acgTitleHeuristics: false });
+  assert.equal(conservativeSingle, null);
+
+  const conservativeDouble = Core.classifyText("発売予定", { ...base, recognitionMode: "conservative", acgTitleHeuristics: false });
+  assert.equal(conservativeDouble?.language, "ja");
+
+  assert.equal(Core.analyzeScripts("这个视频真的很好看").japaneseShinjitaiHints, 0);
+  assert.equal(Core.analyzeScripts("這個影片真的很好看").japaneseShinjitaiHints, 0);
+  assert.equal(Core.analyzeScripts("鬼滅之刃").japaneseShinjitaiHints, 0);
+});

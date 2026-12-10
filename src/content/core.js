@@ -64,6 +64,10 @@
   const JAPANESE_HAN_HINTS = new Set(
     [..."働畑峠辻榊込咲匂塚栃阪枠凪雫匁俣俤躾噺凧凩硲粂麿榎栞"]
   );
+  // 严格排除 GB2312（简体）与 Big5（繁体）中存在的字符，仅保留日文特有新字体。
+  const JAPANESE_SHINJITAI_HINTS = new Set(
+    [..."駅桜読売続図広黒歩払仏沢訳択転経軽絵剣検険験権観勧歓戦単弾獣脳悩気変楽薬鉄銭厳県円総雑臓仮価発廃様栄営蛍労挙焼暁酔砕粋遅辺録緑縁郷駆騒黙戻涙頼瀬蔵抜髪逓"]
+  );
 
   // 在任何语境中都比较有辨识度的日文标题或写法。
   const JAPANESE_STRONG_TITLE_TERMS = [
@@ -224,7 +228,8 @@
       hanDensity: cjkTotal ? Number((han / cjkTotal).toFixed(4)) : 0,
       simplifiedHints: countSetHints(normalized, SIMPLIFIED_HINTS),
       traditionalHints: countSetHints(normalized, TRADITIONAL_HINTS),
-      japaneseHanHints: countSetHints(normalized, JAPANESE_HAN_HINTS)
+      japaneseHanHints: countSetHints(normalized, JAPANESE_HAN_HINTS),
+      japaneseShinjitaiHints: countSetHints(normalized, JAPANESE_SHINJITAI_HINTS)
     });
   }
 
@@ -271,12 +276,13 @@
 
     const profile = recognitionProfile(recognitionMode);
     const titleWeight = Math.max(0, Math.min(1, Number(titleLikelihood) || 0));
-    let jaScore = stats.japaneseHanHints * 4;
+    let jaScore = stats.japaneseHanHints * 4 + (stats.japaneseShinjitaiHints ?? 0) * 2.8;
     let hansScore = stats.simplifiedHints * 0.78;
     let hantScore = stats.traditionalHints * 0.82;
     const evidence = [];
 
     if (stats.japaneseHanHints) evidence.push(`japanese-han:${stats.japaneseHanHints}`);
+    if (stats.japaneseShinjitaiHints) evidence.push(`japanese-shinjitai:${stats.japaneseShinjitaiHints}`);
     if (stats.simplifiedHints) evidence.push(`simplified-hints:${stats.simplifiedHints}`);
     if (stats.traditionalHints) evidence.push(`traditional-hints:${stats.traditionalHints}`);
 

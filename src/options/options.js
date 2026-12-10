@@ -107,6 +107,16 @@ function createDeleteButton(onClick) {
   return button;
 }
 
+function updateCountBadge(id, count) {
+  const badge = document.getElementById(id);
+  if (badge) badge.textContent = String(count);
+}
+
+function setDirty(isDirty) {
+  const badge = document.getElementById("dirtyBadge");
+  if (badge) badge.hidden = !isDirty;
+}
+
 function renderRules() {
   const container = document.getElementById("rulesList");
   container.replaceChildren();
@@ -115,6 +125,7 @@ function renderRules() {
   const allRules = [...localState.siteRules].sort((a, b) =>
     String(a.host).localeCompare(String(b.host)) || Number(b.createdAt) - Number(a.createdAt)
   );
+  updateCountBadge("rulesCount", allRules.length);
 
   if (allRules.length === 0) {
     container.append(createEmpty("尚未保存站点规则。"));
@@ -166,6 +177,7 @@ function renderDictionary() {
     String(a.host ?? "").localeCompare(String(b.host ?? "")) ||
     String(a.term ?? "").localeCompare(String(b.term ?? ""))
   );
+  updateCountBadge("dictionaryCount", allEntries.length);
   if (allEntries.length === 0) {
     container.append(createEmpty("个人词典为空。可以使用上方表单或网页右键菜单添加。"));
     return;
@@ -190,12 +202,33 @@ function renderDictionary() {
     details.className = "rule-sample";
     details.textContent = `${entry.matchMode === "contains" ? "包含匹配" : "完全匹配"} · ${entry.host || "所有网站"}`;
     main.append(heading, details);
-    item.append(main, createDeleteButton(async () => {
+    const controls = document.createElement("div");
+    controls.className = "item-controls";
+    const langSelect = document.createElement("select");
+    langSelect.className = "inline-select";
+    langSelect.setAttribute("aria-label", `${entry.term} 的目标语言`);
+    for (const [code, label] of [["ja", "日文"], ["zh-Hans", "简体中文"], ["zh-Hant", "繁体中文"], ["ko", "韩文"]]) {
+      const opt = document.createElement("option");
+      opt.value = code;
+      opt.textContent = label;
+      if (entry.language === code) opt.selected = true;
+      langSelect.append(opt);
+    }
+    langSelect.addEventListener("change", async () => {
+      localState.dictionaryEntries = localState.dictionaryEntries.map(item =>
+        item.id === entry.id ? { ...item, language: langSelect.value } : item
+      );
+      await chrome.storage.local.set({ dictionaryEntries: localState.dictionaryEntries });
+      renderDictionary();
+      setStatus(`已将“${entry.term}”更新为${LANGUAGE_NAMES[langSelect.value] ?? langSelect.value}。`);
+    });
+    controls.append(langSelect, createDeleteButton(async () => {
       localState.dictionaryEntries = localState.dictionaryEntries.filter(item => item.id !== entry.id);
       await chrome.storage.local.set({ dictionaryEntries: localState.dictionaryEntries });
       renderDictionary();
       setStatus("已删除词典项。已打开的页面会自动重新扫描。");
     }));
+    item.append(main, controls);
     container.append(item);
   }
 }
@@ -349,6 +382,7 @@ function applyFontPreset(presetId) {
     if (input && preset[key]) input.value = preset[key];
   }
   updateFontPreviews();
+  setDirty(true);
   setStatus(`已载入“${preset.label}”预设，点击“保存设置”后生效。`);
 }
 
@@ -357,6 +391,7 @@ function renderSiteConfigs() {
   container.replaceChildren();
   const entries = Object.entries(localState.siteConfigs)
     .sort(([a], [b]) => a.localeCompare(b));
+  updateCountBadge("siteConfigsCount", entries.length);
 
   if (entries.length === 0) {
     container.append(createEmpty("尚未设置站点偏好。"));
@@ -401,11 +436,13 @@ async function restore() {
   renderRules();
   renderSiteConfigs();
   updateFontPreviews();
+  setDirty(false);
 }
 
 async function save() {
   try {
     await chrome.storage.sync.set(readForm());
+    setDirty(false);
     setStatus("已保存；已打开的网页会自动重新扫描。");
   } catch (error) {
     setStatus(`保存失败：${error.message}`);
@@ -416,6 +453,7 @@ async function reset() {
   await chrome.storage.sync.set(DEFAULTS);
   setForm(DEFAULTS);
   updateFontPreviews();
+  setDirty(false);
   setStatus("已恢复默认识别和字体设置；站点规则未删除。");
 }
 
@@ -511,6 +549,11 @@ for (const button of document.querySelectorAll("[data-font-preset]")) {
 }
 document.getElementById("runPlayground").addEventListener("click", runPlayground);
 document.getElementById("copyPlaygroundReport").addEventListener("click", copyPlaygroundReport);
+for (const id of IDS) {
+  const el = document.getElementById(id);
+  if (!el) continue;
+  el.addEventListener(el.type === "checkbox" || el.tagName === "SELECT" ? "change" : "input", () => setDirty(true));
+}
 for (const id of ["jaSans", "jaSerif", "zhHansSans", "zhHansSerif", "zhHantSans", "zhHantSerif", "koSans", "koSerif"]) {
   document.getElementById(id).addEventListener("input", updateFontPreviews);
 }
