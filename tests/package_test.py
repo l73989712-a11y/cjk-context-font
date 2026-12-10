@@ -6,6 +6,7 @@ import subprocess
 import sys
 import unittest
 import zipfile
+import uuid
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -46,7 +47,7 @@ class PackageTest(unittest.TestCase):
         runtime, source, first = self.package()
         self.assertEqual(runtime.parent, DIST)
         self.assertEqual(source.parent, DIST)
-        self.assertEqual(sorted(DIST.glob("*.zip")), sorted((runtime, source)))
+        self.assertTrue(runtime.is_file() and source.is_file())
         runtime_names = self.inspect(runtime)
         source_names = self.inspect(source)
         self.assertIn("manifest.json", runtime_names)
@@ -62,6 +63,26 @@ class PackageTest(unittest.TestCase):
         self.assertEqual(before, self.git_status())
         self.assertFalse((ROOT.parent / f"cjk-context-font-{version}.zip").exists())
         self.assertFalse((ROOT.parent / f"cjk-context-font-{version}-source.zip").exists())
+
+    def test_preserves_other_archives_and_excludes_ignored_files(self):
+        token = uuid.uuid4().hex
+        ignored = ROOT / f".env.cjkcf-package-test-{token}"
+        untracked = ROOT / f"cjkcf-package-private-{token}.txt"
+        unrelated = DIST / f"unrelated-{token}.zip"
+        DIST.mkdir(exist_ok=True)
+        try:
+            ignored.write_text("private fixture", encoding="utf-8")
+            untracked.write_text("untracked fixture", encoding="utf-8")
+            unrelated.write_bytes(b"unrelated archive")
+            _, source, _ = self.package()
+            self.assertEqual(unrelated.read_bytes(), b"unrelated archive")
+            with zipfile.ZipFile(source) as archive:
+                self.assertFalse(any(ignored.name in name for name in archive.namelist()))
+                self.assertFalse(any(untracked.name in name for name in archive.namelist()))
+        finally:
+            ignored.unlink(missing_ok=True)
+            untracked.unlink(missing_ok=True)
+            unrelated.unlink(missing_ok=True)
 
 
 if __name__ == "__main__":

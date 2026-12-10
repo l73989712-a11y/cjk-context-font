@@ -71,13 +71,17 @@ def main():
     ctx=None
     try:
         with sync_playwright() as pw,serve_directory(FIXTURES) as base:
-            ctx=pw.chromium.launch_persistent_context(str(profile),executable_path=str(CHROME),headless=False,chromium_sandbox=True,viewport={"width":1000,"height":850})
+            ctx=pw.chromium.launch_persistent_context(str(profile),executable_path=str(CHROME),headless=False,chromium_sandbox=True,
+                ignore_default_args=["--disable-extensions"],viewport={"width":1000,"height":850})
             try:
                 page=ctx.pages[0] if ctx.pages else ctx.new_page()
                 page.goto("chrome://version",wait_until="domcontentloaded",timeout=10000)
                 actual_profile=page.locator("#profile_path").inner_text(timeout=5000)
                 if not Path(actual_profile).is_relative_to(profile):raise RuntimeError("profile mismatch")
                 result["profileVerified"]=True
+                command_line=page.locator("#command_line").inner_text(timeout=5000)
+                if "--disable-extensions" in command_line or "--no-sandbox" in command_line:
+                    raise RuntimeError("unexpected browser launch flags")
                 page.goto("chrome://extensions",wait_until="domcontentloaded",timeout=10000)
                 page.locator("#devMode").wait_for(state="visible",timeout=5000)
                 if page.locator("#devMode").get_attribute("aria-pressed")!="true" and page.locator("#devMode").get_attribute("aria-checked")!="true":

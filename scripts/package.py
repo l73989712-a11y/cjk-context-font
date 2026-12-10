@@ -8,9 +8,6 @@ version = manifest["version"]
 DIST = ROOT / "dist"
 RUNTIME = DIST / "chromium"
 
-for archive in DIST.glob("*.zip"):
-    archive.unlink()
-
 runtime_zip = DIST / f"cjk-context-font-{version}-chromium.zip"
 source_zip = DIST / f"cjk-context-font-{version}-source.zip"
 
@@ -33,10 +30,14 @@ exclude_parts = {
 }
 exclude_suffixes = {".zip", ".pyc"}
 top = Path(f"cjk-context-font-{version}")
+files = subprocess.check_output(
+    ["git", "-C", str(ROOT), "ls-files", "-z", "--cached"]
+).decode("utf-8").split("\0")
 with zipfile.ZipFile(source_zip, "w", zipfile.ZIP_DEFLATED) as archive:
-    for path in sorted(ROOT.rglob("*"), key=lambda p: p.relative_to(ROOT).as_posix()):
-        relative = path.relative_to(ROOT)
-        if (not path.is_file() or any(part in exclude_parts for part in relative.parts)
+    for name in sorted(set(filter(None, files))):
+        relative = Path(name)
+        path = ROOT / relative
+        if (not path.is_file() or path.is_symlink() or any(part in exclude_parts for part in relative.parts)
                 or path.suffix.lower() in exclude_suffixes):
             continue
         add_file(archive, path, top / relative)

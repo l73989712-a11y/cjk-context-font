@@ -8,7 +8,7 @@ The cache stores no DOM nodes. Entries for text longer than 640 characters are n
 
 ## Dynamic pages
 
-Mutation records are coalesced before scanning. Each site adapter can choose conservative delay values; Bilibili and ChatGPT use longer windows than static pages. The scan queue is bounded and detached nodes are ignored.
+Mutation records are coalesced before scanning. Each site adapter can choose conservative delay values; Bilibili and ChatGPT use longer windows than static pages. The ready queue is bounded, with excess work retained in a deferred queue; total pending work is not strictly bounded. Detached nodes are pruned or ignored.
 
 ## Diagnostics
 

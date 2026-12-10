@@ -13,7 +13,7 @@
 
 ## 安装
 
-1. 从 GitHub Releases 下载正式包 `cjk-context-font-1.0.0-chromium.zip`；
+1. 获取 `cjk-context-font-1.0.0-chromium.zip`：可从对应提交的 GitHub Actions 构建产物下载，或在源码目录运行 `npm run package` 本地生成；1.0.0 目前是开发候选版；
 2. 完整解压；
 3. 打开 `chrome://extensions` 并启用开发者模式；
 4. 点击“加载未打包的扩展程序”；
@@ -55,7 +55,7 @@ npm run test:package
 npm run package
 ```
 
-`npm run package` 只在 `dist/` 生成两个正式包：`cjk-context-font-1.0.0-chromium.zip` 和 `cjk-context-font-1.0.0-source.zip`，不会创建仓库父目录便利副本。
+`npm run package` 在 `dist/` 生成运行包和源码包，不删除其他 ZIP。源码包只包含 Git 已跟踪或已暂存的文件（内容取自当前工作区），新文件须先用 `git add` 纳入；未跟踪文件和测试证据不会打包。请在发布前检查包内容及源码状态，包括已跟踪的敏感文件。
 
 - [架构](docs/architecture.md)
 - [识别模型](docs/detection.md)

@@ -33,6 +33,9 @@ def main():
                         settled()
                     result["streamAttrs"]=page.evaluate("()=>({...window.attrCounts})")
                     result["checks"]["streamCorrect"]=page.evaluate("""()=>[...document.querySelectorAll('main p')].every((p,i)=>p.dataset.cjkcfLanguage===(i%2===0?'ja':'zh-Hans'))""")
+                    # The first text edit may legitimately change classification evidence;
+                    # subsequent equivalent updates should not recreate all attributes.
+                    result["checks"]["boundedRedundantWrites"]=sum(result["streamAttrs"].values()) <= 2400
                     print(json.dumps({"phase":"stream","attributes":result["streamAttrs"]}),flush=True)
                     for k in range(CYCLES):
                         page.evaluate("""()=>{const b=document.createElement('section');b.id='temp';const f=document.createDocumentFragment();for(let i=0;i<1800;i++){const p=document.createElement('p');p.textContent='日本語の動画を見ます。';f.append(p)}b.append(f);document.querySelector('main').append(b)}""")

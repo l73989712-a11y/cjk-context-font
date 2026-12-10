@@ -15,7 +15,7 @@ def main():
             for i in range(N):
                 family="serif" if i%4<2 else "sans";lang="ja" if i%2==0 else "zh-Hans";text="日本語の動画を見ます" if lang=="ja" else "这个视频真的很好看"
                 html.append(f'<article class="original-{family}"><p data-expected-family="{family}" data-expected-lang="{lang}">{text}</p></article>')
-            html.append('</main><div id="complex" class="original-serif">日本語の<wbr>動画を見ます</div><pre id="protected">日本語の動画を見ます</pre>')
+            html.append('</main><div id="complex" class="original-serif">日本語の<wbr>動画を見ます</div><pre id="protected">日本語の動画を見ます</pre><p id="authored" lang="ja">日本語の動画を見ます</p>')
             (f/"index.html").write_text("".join(html),encoding="utf-8")
             with server(f) as base,sync_playwright() as pw:
                 ctx=pw.chromium.launch_persistent_context(str(root/"profile"),executable_path=a.chromium,headless=False,chromium_sandbox=True,args=["--no-first-run","--no-default-browser-check","--no-proxy-server",f"--disable-extensions-except={EXT}",f"--load-extension={EXT}"])
@@ -37,9 +37,18 @@ def main():
                     result["checks"]["originalFamilyRestored"]=page.evaluate("""()=>[...document.querySelectorAll('main p')].every(p=>getComputedStyle(p).fontFamily.toLowerCase().includes(p.dataset.expectedFamily==='serif'?'georgia':'arial'))""")
                     worker.evaluate("()=>chrome.storage.sync.set({enabled:true})")
                     stable();result["checks"]["reenable"]=correct()
+                    worker.evaluate("()=>chrome.storage.sync.set({applyLangAttribute:true})")
+                    page.wait_for_function("""()=>document.querySelector('main p')?.dataset.cjkcfAddedLang==='1'""",timeout=30000)
+                    p=page.locator('main p').first
+                    p.evaluate("e=>{e.firstChild.data='日本語の動画を見ます'}")
+                    page.wait_for_function("""()=>document.querySelector('main p')?.getAttribute('lang')==='ja'""",timeout=30000)
+                    result["checks"]["generatedLangTracksLanguage"]=p.get_attribute('data-cjkcf-language')=='ja'
+                    worker.evaluate("()=>chrome.storage.sync.set({enabled:false})")
+                    page.wait_for_function("""()=>document.documentElement.dataset.cjkcfEnabled==='false'&&!document.querySelector('[data-cjkcf-applied]')""",timeout=30000)
+                    result["checks"]["langOwnershipRestored"]=p.get_attribute('lang') is None and page.locator('#authored').get_attribute('lang')=='ja'
                     result["checks"]["noWrappers"]=page.locator('[data-cjkcf-wrapper]').count()==0
                 finally:ctx.close()
-        result["status"]="PASS" if all(result["checks"].values()) and len(result["checks"])==6 else "FAIL"
+        result["status"]="PASS" if all(result["checks"].values()) and len(result["checks"])==8 else "FAIL"
     except Exception as e:result["error"]=repr(e)
     a.output.parent.mkdir(parents=True,exist_ok=True);a.output.write_text(json.dumps(result,ensure_ascii=False,indent=2),encoding="utf-8");print(json.dumps(result),flush=True)
     return 0 if result["status"]=="PASS" else 1

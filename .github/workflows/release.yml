@@ -29,18 +29,18 @@ jobs:
       - name: Verify tag version
         shell: bash
         run: |
-          VERSION="$(node -p 'require(\"./package.json\").version')"
+          VERSION="$(node -p 'require("./package.json").version')"
           test "${GITHUB_REF_NAME#v}" = "$VERSION"
       - name: Verify formal archives
         shell: bash
         run: |
-          VERSION="$(node -p 'require(\"./package.json\").version')"
+          VERSION="$(node -p 'require("./package.json").version')"
           test -f "dist/cjk-context-font-${VERSION}-chromium.zip"
           test -f "dist/cjk-context-font-${VERSION}-source.zip"
       - name: Create GitHub Release
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
-          VERSION="$(node -p 'require(\"./package.json\").version')"
+          VERSION="$(node -p 'require("./package.json").version')"
           gh release create "$GITHUB_REF_NAME" \
             "dist/cjk-context-font-${VERSION}-chromium.zip" \
             "dist/cjk-context-font-${VERSION}-source.zip" \

@@ -281,6 +281,27 @@
   }
 
   function applyClassification(element, result, serif, markApplied = true) {
+    // Streaming pages often reclassify the same element without changing its
+    // language. Avoid removing and re-adding identical styles and metadata.
+    const nextClass = result && classForLanguage(result.language);
+    const nextFamily = serif ? "cjkcf-serif" : "cjkcf-sans";
+    const nextEvidence = Array.isArray(result?.evidence) && result.evidence.length > 0
+      ? result.evidence.slice(0, 8).join(",") : undefined;
+    const addedLang = element.dataset.cjkcfAddedLang === "1";
+    const langIsConsistent = addedLang
+      ? settings.applyLangAttribute && element.getAttribute("lang") === result?.language
+      : !settings.applyLangAttribute || element.hasAttribute("lang");
+    if (nextClass && markApplied && element.dataset.cjkcfApplied === "1" &&
+        element.dataset.cjkcfLanguage === result.language &&
+        element.dataset.cjkcfReason === String(result.reason) &&
+        element.dataset.cjkcfConfidence === Number(result.confidence ?? 0).toFixed(3) &&
+        element.dataset.cjkcfEvidence === nextEvidence && langIsConsistent &&
+        element.classList.contains(nextClass) && element.classList.contains(nextFamily) &&
+        LANGUAGE_CLASSES.every(name => name === nextClass || !element.classList.contains(name)) &&
+        !element.classList.contains(serif ? "cjkcf-sans" : "cjkcf-serif")) {
+      diagnostics.increment("applyOperations");
+      return;
+    }
     clearAppliedElement(element);
     if (!result) return;
 

@@ -9,4 +9,4 @@
 7. Confirm the two formal ZIP names and that no parent-directory convenience copies were created.
 8. Review the final diff and `git diff --check`; only then commit, create the intended `vX.Y.Z` tag, and publish a Release.
 
-Do not push, tag, or create a Release while any gate is incomplete. The current candidate additionally requires independent review and Chrome Stable runtime verification; Chromium/Edge automation does not satisfy the Chrome-specific gate.
+Development branches may be pushed before these release gates are complete. Do not create a release tag or publish a Release until the applicable gates pass. The current candidate additionally requires independent review and Chrome Stable runtime verification; Chromium/Edge automation does not satisfy the Chrome-specific gate.
