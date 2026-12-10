@@ -32,6 +32,30 @@
       commentSelectors: ["[data-message-author-role]"]
     }),
     Object.freeze({
+      id: "gemini",
+      names: ["gemini.google.com"],
+      mutationDelayMs: 220,
+      characterDebounceMs: 360,
+      titleSelectors: [],
+      commentSelectors: ["message-content", ".model-response-text", ".query-text"]
+    }),
+    Object.freeze({
+      id: "claude",
+      names: ["claude.ai"],
+      mutationDelayMs: 220,
+      characterDebounceMs: 360,
+      titleSelectors: [],
+      commentSelectors: [".font-claude-message", "[data-test-render-count]"]
+    }),
+    Object.freeze({
+      id: "deepseek",
+      names: ["chat.deepseek.com"],
+      mutationDelayMs: 220,
+      characterDebounceMs: 360,
+      titleSelectors: [],
+      commentSelectors: [".ds-markdown"]
+    }),
+    Object.freeze({
       id: "niconico",
       suffixes: ["nicovideo.jp", "nico.ms"],
       mutationDelayMs: 190,

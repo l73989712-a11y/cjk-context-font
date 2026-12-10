@@ -27,6 +27,27 @@ function formatNumber(value) {
   return new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 2 }).format(Number(value ?? 0));
 }
 
+const LANGUAGE_LABELS = [
+  ["ja", "日文"],
+  ["zh-Hans", "简中"],
+  ["zh-Hant", "繁中"],
+  ["ko", "韩文"]
+];
+
+function renderLanguageSummary(languageCounts) {
+  const summary = document.getElementById("languageSummary");
+  if (!summary || !languageCounts || typeof languageCounts !== "object") return;
+  const parts = [];
+  for (const [key, label] of LANGUAGE_LABELS) {
+    const count = Number(languageCounts[key] ?? 0);
+    if (count > 0) parts.push(`${label} ${formatNumber(count)}`);
+  }
+  summary.hidden = false;
+  summary.textContent = parts.length > 0
+    ? `当前页面已应用：${parts.join(" · ")}`
+    : "当前页面暂未应用字体。";
+}
+
 function renderDiagnostics(snapshot) {
   if (!snapshot) return;
   diagnosticSnapshot = snapshot;
@@ -91,6 +112,7 @@ async function initialize() {
 
   document.getElementById("sitePanel").hidden = false;
   document.getElementById("siteName").textContent = currentHost;
+  renderLanguageSummary(response.languageCounts);
   document.getElementById("ruleCount").textContent = `此站有 ${response.ruleCount ?? 0} 条元素规则，${response.dictionaryCount ?? 0} 条可用词典项。`;
   siteEnabled.checked = config.enabled !== false;
   siteLanguage.value = config.defaultLanguage ?? "auto";

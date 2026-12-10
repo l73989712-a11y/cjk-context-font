@@ -8,7 +8,7 @@ const vm = require("node:vm");
 
 const popupSource = fs.readFileSync(path.join(__dirname, "../../src/popup/popup.js"), "utf8");
 
-function createPopupHarness(openOptionsPage = () => Promise.resolve()) {
+function createPopupHarness(openOptionsPage = () => Promise.resolve(), siteInfo = null) {
   const elements = new Map();
   const getElement = id => {
     if (!elements.has(id)) {
@@ -41,7 +41,13 @@ function createPopupHarness(openOptionsPage = () => Promise.resolve()) {
         sync: { get: async () => ({ enabled: true }), set: async () => {} },
         local: { get: async () => ({ siteConfigs: {} }), set: async () => {} }
       },
-      tabs: { query: async () => [] }
+      tabs: {
+        query: async () => (siteInfo ? [{ id: 1 }] : []),
+        sendMessage: async (_tabId, message) => {
+          if (message?.type === "CJKCF_GET_SITE_INFO") return siteInfo;
+          return null;
+        }
+      }
     }
   };
   vm.runInNewContext(popupSource, context, { filename: "popup.js" });
@@ -80,4 +86,18 @@ test("pending Options request ignores duplicate clicks and closes only on succes
   complete();
   await first;
   assert.equal(calls.close, 1);
+});
+
+test("popup renders concise per-language summary from site info", async () => {
+  const { elements } = createPopupHarness(() => Promise.resolve(), {
+    ok: true,
+    host: "chatgpt.com",
+    ruleCount: 1,
+    dictionaryCount: 2,
+    languageCounts: { ja: 5, "zh-Hans": 12, "zh-Hant": 0, ko: 1 }
+  });
+  await new Promise(resolve => setTimeout(resolve, 20));
+  const summary = elements.get("languageSummary");
+  assert.equal(summary.hidden, false);
+  assert.equal(summary.textContent, "当前页面已应用：日文 5 · 简中 12 · 韩文 1");
 });

@@ -1264,7 +1264,7 @@
   async function applyContextLanguage(language, persist) {
     if (!VALID_LANGUAGES.has(language)) return;
     if (!effectiveEnabled()) {
-      showToast("请先在扩展弹窗中启用此页面。 ");
+      showToast("请先在扩展弹窗中启用此页面。");
       return;
     }
     const target = findContextElement(lastContextTarget);
@@ -1380,10 +1380,17 @@
       return;
     }
 
-    delete manual.dataset.cjkcfManualLanguage;
-    clearAppliedElement(manual);
-    delete manual.dataset.cjkcfApplied;
-    enqueueScan(manual);
+    const parent = manual.parentElement;
+    if (manual.dataset.cjkcfWrapper === "1") {
+      manual.replaceWith(document.createTextNode(manual.textContent ?? ""));
+      parent?.normalize();
+      if (parent) enqueueScan(parent);
+    } else {
+      delete manual.dataset.cjkcfManualLanguage;
+      clearAppliedElement(manual);
+      delete manual.dataset.cjkcfApplied;
+      enqueueScan(manual);
+    }
     showToast("已清除当前临时标记。");
   }
 
@@ -1412,8 +1419,21 @@
       ids: matching.map(rule => rule.id)
     });
     if (response?.ok) {
-      delete target.dataset.cjkcfManualLanguage;
-      enqueueScan(target);
+      const affected = new Set([target]);
+      for (const rule of matching) {
+        try {
+          const matchedElement = target.closest(rule.selector);
+          if (matchedElement) affected.add(matchedElement);
+        } catch {
+          // 忽略无效选择器。
+        }
+      }
+      for (const element of affected) {
+        delete element.dataset.cjkcfManualLanguage;
+        clearAppliedElement(element);
+        delete element.dataset.cjkcfApplied;
+        enqueueScan(element);
+      }
     }
     showToast(response?.ok
       ? `已删除 ${response.removed} 条站点规则。`
@@ -1502,13 +1522,21 @@
     }
 
     if (message?.type === "CJKCF_GET_SITE_INFO") {
+      const languageCounts = { ja: 0, "zh-Hans": 0, "zh-Hant": 0, ko: 0 };
+      for (const element of document.querySelectorAll('[data-cjkcf-applied="1"]')) {
+        const lang = element.dataset.cjkcfLanguage;
+        if (lang && Object.prototype.hasOwnProperty.call(languageCounts, lang)) {
+          languageCounts[lang] += 1;
+        }
+      }
       sendResponse({
         ok: true,
         host: currentHost(),
         globalEnabled: settings.enabled,
         siteConfig,
         ruleCount: siteRules.length,
-        dictionaryCount: dictionaryEntries.length
+        dictionaryCount: dictionaryEntries.length,
+        languageCounts
       });
       return false;
     }

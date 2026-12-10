@@ -54,7 +54,11 @@ def main():
                     checks['selectionTextPreserved'] = page.locator('#selection').inner_text() == '日本語の動画を見ます'
                     command('#selection [data-cjkcf-wrapper]', 'clear-manual')
                     page.wait_for_timeout(500)
-                    checks['selectionClear'] = page.locator('#selection [data-cjkcf-manual-language]').count() == 0
+                    checks['selectionClear'] = (
+                        page.locator('#selection [data-cjkcf-manual-language]').count() == 0
+                        and page.locator('#selection [data-cjkcf-wrapper]').count() == 0
+                        and page.locator('#selection').inner_text() == '日本語の動画を見ます'
+                    )
                     command('#persist', 'apply', language='zh-Hans', persist=True)
                     page.wait_for_timeout(1200)
                     rules = worker.evaluate("async()=> (await chrome.storage.local.get('siteRules')).siteRules || []")
@@ -66,6 +70,14 @@ def main():
                     page.wait_for_timeout(1200)
                     rules = worker.evaluate("async()=> (await chrome.storage.local.get('siteRules')).siteRules || []")
                     checks['ruleRemoved'] = not any(r.get('selector') == '#persist' for r in rules)
+                    command('#manual', 'save-dictionary', language='zh-Hans', scope='site')
+                    page.wait_for_timeout(1200)
+                    dict_entries = worker.evaluate("async()=> (await chrome.storage.local.get('dictionaryEntries')).dictionaryEntries || []")
+                    checks['dictionarySaved'] = any(d.get('term') == '日本語の動画を見ます' and d.get('language') == 'zh-Hans' for d in dict_entries)
+                    command('#manual', 'remove-matching-dictionary')
+                    page.wait_for_timeout(1200)
+                    dict_entries = worker.evaluate("async()=> (await chrome.storage.local.get('dictionaryEntries')).dictionaryEntries || []")
+                    checks['dictionaryRemoved'] = not any(d.get('term') == '日本語の動画を見ます' for d in dict_entries)
                     for ident in ('code', 'ruby', 'editable', 'ignored'):
                         command('#'+ident, 'apply', language='zh-Hans', persist=False)
                     page.wait_for_timeout(500)
@@ -76,7 +88,7 @@ def main():
                     ctx.close()
     except Exception as e:
         result['error'] = repr(e)
-    result['status'] = 'PASS' if len(checks) == 9 and all(checks.values()) and not result.get('error') else 'FAIL'
+    result['status'] = 'PASS' if len(checks) == 11 and all(checks.values()) and not result.get('error') else 'FAIL'
     write_json(args.output / 'manual.json', result)
     print(json.dumps(result, ensure_ascii=True), flush=True)
     return 0 if result['status'] == 'PASS' else 1

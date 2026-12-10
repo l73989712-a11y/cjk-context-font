@@ -8,8 +8,7 @@
 - 默认使用稳定 DOM 模式，不拆分或替换网页文本节点；
 - 支持动态页面、个人词典、站点元素规则和站点级默认语言；
 - 跳过 `ruby`、`rt`、`rp` 与片假名注释脚本生成区域；
-- 提供可解释识别试验台、字体实时预览、完整配置备份和页面诊断；
-- 完全在本地运行识别，不上传网页文字，也不使用遥测、广告或远程代码。
+- 提供可解释识别试验台、字体实时预览、完整配置备份和页面诊断。
 
 ## 安装
 
@@ -62,7 +61,6 @@ npm run package
 - [性能](docs/performance.md)
 - [测试](docs/testing.md)
 - [R1 自动化验收](docs/r1-automation.md)
-- [R2 自动化质量门禁](docs/r2-quality-gates.md)
 - [R2 自动化质量门禁](docs/r2-quality-gates.md)
 - [权限说明](docs/permissions.md)
 - [正式发布清单](docs/release-checklist.md)
