@@ -36,7 +36,7 @@ def send(h,msg,w=0,l=0):
 def own_pids(profile):
     # Match the exact disposable user-data-dir, not all Chrome processes.
     raw=subprocess.check_output(["powershell","-NoProfile","-NonInteractive","-Command",
-       "Get-CimInstance Win32_Process -Filter \"Name='chrome.exe'\" | Select-Object ProcessId,CommandLine | ConvertTo-Json -Compress"],timeout=10)
+       "Get-CimInstance Win32_Process -Filter \"Name='chrome.exe'\" | Select-Object ProcessId,CommandLine | ConvertTo-Json -Compress"],timeout=30)
     rows=json.loads(raw.decode("utf-8-sig",errors="replace") or "[]")
     if isinstance(rows,dict):rows=[rows]
     return {int(r["ProcessId"]) for r in rows if str(profile).lower() in (r.get("CommandLine") or "").lower() and "--type=" not in (r.get("CommandLine") or "")}
@@ -46,10 +46,15 @@ def choose(profile,result):
         if len(allowed)!=1:result["reason"]="isolated browser ownership not unique";return
         deadline=time.monotonic()+12
         while time.monotonic()<deadline:
+            candidates=[]
             for h in enum():
-                if cls(h)!="#32770" or not u.IsWindowVisible(h) or pid(h) not in allowed:continue
+                if cls(h)!="#32770" or not u.IsWindowVisible(h):continue
                 owner=u.GetWindow(h,4)
                 if not owner or pid(owner) not in allowed:continue
+                candidates.append(h)
+            if len(candidates)>1:
+                result["reason"]="multiple owned native dialogs";return
+            for h in candidates:
                 children=enum(h)
                 edits=[x for x in children if cls(x)=="Edit" and u.IsWindowVisible(x) and u.IsWindowEnabled(x)]
                 buttons=[x for x in children if cls(x)=="Button" and u.GetDlgCtrlID(x)==1 and u.IsWindowVisible(x) and u.IsWindowEnabled(x)]

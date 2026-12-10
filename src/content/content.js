@@ -1124,8 +1124,21 @@
     return (element.textContent ?? "").trim().length;
   }
 
+  function isProtectedManualTarget(element) {
+    if (!(element instanceof Element)) return true;
+    const protectedTags = [...SKIP_TAGS].join(",");
+    if (closestAcrossShadowRoots(element, `${protectedTags},[contenteditable]:not([contenteditable="false"])`)) return true;
+    if (element.isContentEditable || closestAcrossShadowRoots(element,
+        '[data-kt-generated="true"],[data-cjkcf-ignore="true"],[hidden],[aria-hidden="true"]')) return true;
+    try {
+      return Boolean(settings.ignoreSelectors && closestAcrossShadowRoots(element, settings.ignoreSelectors));
+    } catch {
+      return false;
+    }
+  }
+
   function findContextElement(target) {
-    if (!(target instanceof Element)) return null;
+    if (isProtectedManualTarget(target)) return null;
     const wrapper = target.closest('[data-cjkcf-wrapper="1"]');
     if (wrapper) return wrapper;
 
@@ -1227,7 +1240,8 @@
       !range.toString().trim() ||
       range.commonAncestorContainer.getRootNode() !== document ||
       range.startContainer !== range.endContainer ||
-      range.startContainer.nodeType !== Node.TEXT_NODE
+      range.startContainer.nodeType !== Node.TEXT_NODE ||
+      isProtectedManualTarget(range.startContainer.parentElement)
     ) return null;
 
     const span = createRun(
