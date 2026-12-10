@@ -47,5 +47,6 @@ Updated 2026-12-10. `main` is synchronized at v1.3.2 (`git log` is authoritative
 - On WSL accessing this Windows worktree, pass `</dev/null` when invoking `git.exe`, `node.exe`, `python.exe`, `gh.exe`, or `powershell.exe` so WSL interop does not block on stdin.
 - Playwright + Chromium for E2E tests: `D:\My_Project_WithAI\CJK\cjk-context-font-r1\.tmp-r1-venv\Scripts\python.exe` and `%LOCALAPPDATA%\ms-playwright\chromium-1243\chrome-win64\chrome.exe`.
 - **Windows/PowerShell caveat**: never rewrite source files with `Set-Content`/`Out-File` in PowerShell 5.1 — it defaults to ANSI and adds a BOM, which corrupts Chinese text and breaks `build.py`. Use `[System.IO.File]::WriteAllText($path, $text, (New-Object System.Text.UTF8Encoding($false)))`.
+- **CI runner pin**: both workflows run on `ubuntu-24.04`. `ubuntu-latest` silently moved to 26.04 where `playwright install --with-deps` cannot find `fonts-unifont`, `xfonts-*`, `fonts-wqy-zenhei`, `fonts-ipafont-gothic`; the install step now falls back to a browser-only install instead of failing the job.
 - Legacy worktrees (`r1`, `r2`, `r3`, `r4`, `r5`, `r5-review`, `repo`, `r64-baseline`) kept untouched; `r1` hosts the Playwright venv.
 - No Chrome Web Store submission without separate user authorization.
