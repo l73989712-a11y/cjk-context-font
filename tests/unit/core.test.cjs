@@ -146,3 +146,38 @@ test("严格简体扩展字表提升中文短词识别且不误判日文汉字",
   assert.equal(Core.analyzeScripts("問題設定").simplifiedHints, 0);
   assert.equal(Core.analyzeScripts("評価記事").simplifiedHints, 0);
 });
+
+test("字体栈解析只保留真实字体名", () => {
+  assert.deepEqual(
+    Core.parseFontFamilies('"Noto Sans JP", \'Yu Gothic\', sans-serif'),
+    ["Noto Sans JP", "Yu Gothic"]
+  );
+  assert.deepEqual(Core.parseFontFamilies("serif, system-ui, monospace"), []);
+  assert.deepEqual(Core.parseFontFamilies(""), []);
+  assert.deepEqual(Core.parseFontFamilies(null), []);
+});
+
+test("Canvas 字体探测区分已安装与缺失字体", () => {
+  const metrics = {
+    "48px monospace": 100,
+    "48px serif": 100,
+    "48px sans-serif": 100,
+    '48px "Missing Font", monospace': 100,
+    '48px "Missing Font", serif': 100,
+    '48px "Missing Font", sans-serif': 100,
+    '48px "Installed Font", monospace': 132,
+    '48px "Installed Font", serif': 132,
+    '48px "Installed Font", sans-serif': 132
+  };
+  const probe = Core.createFontProbe({ measure: spec => metrics[spec] ?? 100 });
+
+  const installed = probe.probe('"Missing Font", "Installed Font", sans-serif');
+  assert.deepEqual(installed.families, ["Missing Font", "Installed Font"]);
+  assert.equal(installed.matched, "Installed Font");
+
+  const missing = probe.probe('"Missing Font", sans-serif');
+  assert.equal(missing.matched, null);
+  assert.equal(probe.probe("sans-serif").matched, null);
+  assert.equal(Core.createFontProbe(), null);
+  assert.equal(Core.createCanvasFontProbe(), null);
+});

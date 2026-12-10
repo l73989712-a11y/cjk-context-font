@@ -10,8 +10,17 @@ jobs:
         with: { node-version: 22 }
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
-      - run: pip install playwright
-      - run: playwright install --with-deps chromium
+      - run: python -m pip install playwright
+      - name: Install Playwright Chromium (retry on flaky apt mirrors)
+        shell: bash
+        run: |
+          for attempt in 1 2 3; do
+            if python -m playwright install --with-deps chromium; then exit 0; fi
+            echo "playwright install failed (attempt $attempt); refreshing apt and retrying"
+            sudo apt-get update || true
+            sleep 20
+          done
+          exit 1
       - run: npm run check
       - run: npm run docs:check
       - run: npm test

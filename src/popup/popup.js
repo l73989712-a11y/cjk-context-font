@@ -1,5 +1,6 @@
 "use strict";
 
+const Core = globalThis.CJKCFCore;
 const enabled = document.getElementById("enabled");
 const siteEnabled = document.getElementById("siteEnabled");
 const siteLanguage = document.getElementById("siteLanguage");
@@ -34,6 +35,51 @@ const LANGUAGE_LABELS = [
   ["ko", "韩文"]
 ];
 
+const FONT_STACK_KEYS = {
+  ja: "jaSans",
+  "zh-Hans": "zhHansSans",
+  "zh-Hant": "zhHantSans",
+  ko: "koSans"
+};
+
+const VALID_DICTIONARY_LANGUAGES = new Set(["ja", "zh-Hans", "zh-Hant", "ko"]);
+
+const fontProbe = Core?.createCanvasFontProbe?.() ?? null;
+
+/*
+ * Fonts marked as applied can still fall back when the configured local family
+ * is missing, so the popup reports that instead of leaving users guessing.
+ */
+async function renderFontWarning(languageCounts) {
+  const target = document.getElementById("fontWarning");
+  if (!target) return;
+  if (!fontProbe || !languageCounts || typeof languageCounts !== "object") {
+    target.hidden = true;
+    return;
+  }
+  let settings;
+  try {
+    settings = await chrome.storage.sync.get(Core.DEFAULTS);
+  } catch {
+    target.hidden = true;
+    return;
+  }
+  const missing = [];
+  for (const [language, label] of LANGUAGE_LABELS) {
+    if (Number(languageCounts[language] ?? 0) <= 0) continue;
+    const stack = settings?.[FONT_STACK_KEYS[language]];
+    if (!stack) continue;
+    const probed = fontProbe.probe(stack);
+    if (probed.families.length > 0 && !probed.matched) {
+      missing.push(`${label}（${probed.families[0]}）`);
+    }
+  }
+  target.hidden = missing.length === 0;
+  target.textContent = missing.length === 0
+    ? ""
+    : `⚠ ${missing.join("、")}未检测到，正在回退系统字体；可在设置页更换。`;
+}
+
 function renderLanguageSummary(languageCounts) {
   const summary = document.getElementById("languageSummary");
   if (!summary || !languageCounts || typeof languageCounts !== "object") return;
@@ -46,6 +92,7 @@ function renderLanguageSummary(languageCounts) {
   summary.textContent = parts.length > 0
     ? `当前页面已应用：${parts.join(" · ")}`
     : "当前页面暂未应用字体。";
+  void renderFontWarning(languageCounts);
 }
 
 function renderDiagnostics(snapshot) {
@@ -95,10 +142,21 @@ function scheduleSiteInfoRefresh() {
 
 async function saveSiteConfig() {
   if (!currentHost) return;
-  siteConfigs[currentHost] = {
+  const next = {
     enabled: siteEnabled.checked,
     defaultLanguage: siteLanguage.value
   };
+  // Re-read before writing: the site shortcut may have toggled this or another
+  // host since the popup opened, and a stale object would undo it.
+  try {
+    const stored = await chrome.storage.local.get({ siteConfigs: {} });
+    siteConfigs = stored.siteConfigs && typeof stored.siteConfigs === "object"
+      ? { ...stored.siteConfigs }
+      : {};
+  } catch {
+    siteConfigs = siteConfigs && typeof siteConfigs === "object" ? { ...siteConfigs } : {};
+  }
+  siteConfigs[currentHost] = next;
   await chrome.storage.local.set({ siteConfigs });
   scheduleSiteInfoRefresh();
 }
@@ -111,38 +169,76 @@ async function addQuickDictionary() {
   const termInput = document.getElementById("quickDictTerm");
   const statusEl = document.getElementById("quickDictStatus");
   const term = normalizeQuickTerm(termInput?.value);
-  if (!term || term.length > 160) {
-    if (statusEl) {
-      statusEl.hidden = false;
-      statusEl.textContent = "请输入 1–160 个字符的词语或标题。";
-    }
-    return;
-  }
   const language = document.getElementById("quickDictLanguage")?.value || "ja";
   const scope = document.getElementById("quickDictScope")?.value === "global" ? "global" : "site";
   const host = scope === "site" ? currentHost : "";
-  const stored = await chrome.storage.local.get({ dictionaryEntries: [] });
-  const existing = Array.isArray(stored.dictionaryEntries) ? stored.dictionaryEntries : [];
-  const next = existing.filter(item => !(
-    normalizeQuickTerm(item?.term) === term &&
-    String(item?.host ?? "").toLowerCase() === host &&
-    (item?.matchMode === "contains" ? "contains" : "exact") === "exact"
-  ));
-  next.push({
-    id: typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : `q-${Date.now()}`,
+  const showStatus = text => {
+    if (!statusEl) return;
+    statusEl.hidden = false;
+    statusEl.textContent = text;
+  };
+  if (!term || term.length > 160) {
+    showStatus("请输入 1–160 个字符的词语或标题。");
+    return;
+  }
+  if (scope === "site" && !host) {
+    showStatus("尚未确定当前网站，无法添加本站词典项。");
+    return;
+  }
+  if (!VALID_DICTIONARY_LANGUAGES.has(language)) {
+    showStatus("词典语言无效。");
+    return;
+  }
+
+  const entry = {
     term,
     language,
     matchMode: "exact",
-    host,
+    host
+  };
+  const result = await saveDictionaryEntry(entry);
+  if (!result.ok) {
+    showStatus(`保存词典失败：${result.error ?? "未知错误"}`);
+    return;
+  }
+  if (termInput) termInput.value = "";
+  showStatus(`已加入${scope === "site" ? "本站" : "全局"}词典，正在重新应用。`);
+  scheduleSiteInfoRefresh();
+}
+
+/*
+ * The service worker owns dictionary validation and de-duplication. Older
+ * contexts without a reachable worker fall back to the same write this popup
+ * performed before.
+ */
+async function saveDictionaryEntry(entry) {
+  if (typeof chrome.runtime?.sendMessage === "function") {
+    try {
+      const response = await chrome.runtime.sendMessage({
+        type: "CJKCF_SAVE_DICTIONARY_ENTRY",
+        entry
+      });
+      if (response && typeof response === "object") {
+        return { ok: response.ok === true, error: response.error };
+      }
+    } catch {
+      // Fall through to the local write below.
+    }
+  }
+  const stored = await chrome.storage.local.get({ dictionaryEntries: [] });
+  const existing = Array.isArray(stored.dictionaryEntries) ? stored.dictionaryEntries : [];
+  const next = existing.filter(item => !(
+    normalizeQuickTerm(item?.term) === entry.term &&
+    String(item?.host ?? "").toLowerCase() === entry.host &&
+    (item?.matchMode === "contains" ? "contains" : "exact") === entry.matchMode
+  ));
+  next.push({
+    id: typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : `q-${Date.now()}`,
+    ...entry,
     createdAt: Date.now()
   });
   await chrome.storage.local.set({ dictionaryEntries: next });
-  if (termInput) termInput.value = "";
-  if (statusEl) {
-    statusEl.hidden = false;
-    statusEl.textContent = `已加入${scope === "site" ? "本站" : "全局"}词典，正在重新应用。`;
-  }
-  scheduleSiteInfoRefresh();
+  return { ok: true };
 }
 
 async function initialize() {

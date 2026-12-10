@@ -217,6 +217,15 @@ function normalizeDictionaryTerm(value) {
   return String(value ?? "").normalize("NFKC").replace(/\s+/gu, " ").trim();
 }
 
+function isExtensionPageSender(sender) {
+  const url = String(sender?.url ?? "");
+  return url.startsWith(chrome.runtime.getURL("")) || (sender?.id === chrome.runtime.id && !url);
+}
+
+function isPlainHost(value) {
+  return /^[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?$/u.test(value) && !value.includes("..");
+}
+
 function validateDictionaryEntry(rawEntry, sender) {
   if (!rawEntry || typeof rawEntry !== "object") return null;
   const term = normalizeDictionaryTerm(rawEntry.term);
@@ -224,9 +233,19 @@ function validateDictionaryEntry(rawEntry, sender) {
   const matchMode = rawEntry.matchMode === "contains" ? "contains" : "exact";
   const senderHost = safeHostFromUrl(sender?.url ?? "");
   const requestedHost = String(rawEntry.host ?? "").trim().toLowerCase();
-  const host = requestedHost ? senderHost : "";
   if (!term || term.length > 160 || !VALID_LANGUAGES.has(language)) return null;
-  if (requestedHost && requestedHost !== senderHost) return null;
+  let host = "";
+  if (requestedHost) {
+    // A content script may only label entries for its own page; the popup has
+    // no page URL of its own, so it may pass the active tab's host explicitly.
+    if (isExtensionPageSender(sender)) {
+      if (!isPlainHost(requestedHost)) return null;
+      host = requestedHost;
+    } else {
+      if (requestedHost !== senderHost) return null;
+      host = senderHost;
+    }
+  }
   return {
     id: crypto.randomUUID(),
     term,

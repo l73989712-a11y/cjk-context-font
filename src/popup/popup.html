@@ -1,10 +1,11 @@
 <!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CJK Context Font</title><link rel="stylesheet" href="ui.css"></head>
 <body class="popup">
-  <header class="popup-header"><img src="icons/icon48.png" alt=""><div><h1>CJK Context Font</h1><p id="popupVersion">v1.3.0</p></div></header>
+  <header class="popup-header"><img src="icons/icon48.png" alt=""><div><h1>CJK Context Font</h1><p id="popupVersion">v1.3.1</p></div></header>
   <label class="toggle-row primary-toggle"><input id="enabled" type="checkbox"><span>全局启用</span></label>
   <section id="sitePanel" class="popup-site" hidden>
     <div class="site-heading"><span class="status-dot" aria-hidden="true"></span><p class="site-name" id="siteName"></p></div>
     <p id="languageSummary" class="hint" hidden></p>
+    <p id="fontWarning" class="hint diagnostic-warning" hidden></p>
     <label class="toggle-row"><input id="siteEnabled" type="checkbox"><span>在此网站启用</span></label>
     <label>此站纯汉字默认语言<select id="siteLanguage"><option value="auto">自动判断</option><option value="ja">日文</option><option value="zh-Hans">简体中文</option><option value="zh-Hant">繁体中文</option><option value="ko">韩文</option></select></label>
     <p id="ruleCount" class="hint"></p><button id="rescan" class="secondary" type="button">重新扫描当前页面</button>
@@ -13,5 +14,6 @@
   </section>
   <p id="unsupported" class="hint unsupported" hidden>当前页面不允许扩展脚本运行，例如 Chrome 内部页面或扩展商店。</p>
   <button id="options" type="button">打开详细设置</button>
-  <p class="privacy-note">本地识别 · 无遥测 · 无广告</p><script src="popup.js"></script>
+  <p class="privacy-note">本地识别 · 无遥测 · 无广告</p><script src="core.js"></script>
+  <script src="popup.js"></script>
 </body></html>

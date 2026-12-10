@@ -6,9 +6,23 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const vm = require("node:vm");
 
+const coreSource = fs.readFileSync(path.join(__dirname, "../../src/content/core.js"), "utf8");
 const popupSource = fs.readFileSync(path.join(__dirname, "../../src/popup/popup.js"), "utf8");
 
-function createPopupHarness(openOptionsPage = () => Promise.resolve(), siteInfo = null) {
+function createCanvasStub(measureFor) {
+  return () => ({
+    getContext() {
+      let spec = "";
+      return {
+        set font(value) { spec = value; },
+        get font() { return spec; },
+        measureText(text) { return { width: measureFor(spec, text) }; }
+      };
+    }
+  });
+}
+
+function createPopupHarness(openOptionsPage = () => Promise.resolve(), siteInfo = null, options = {}) {
   const elements = new Map();
   const getElement = id => {
     if (!elements.has(id)) {
@@ -25,21 +39,31 @@ function createPopupHarness(openOptionsPage = () => Promise.resolve(), siteInfo 
   };
 
   const localStore = { siteConfigs: {}, dictionaryEntries: [] };
-  const calls = { openOptionsPage: 0, close: 0, localSets: [] };
+  const syncStore = { enabled: true, ...(options.syncSettings ?? {}) };
+  const calls = { openOptionsPage: 0, close: 0, localSets: [], messages: [] };
+
   const context = {
     Intl,
     Promise,
     setTimeout,
     clearTimeout,
-    document: { getElementById: getElement },
+    crypto: { randomUUID: () => "uuid-test" },
+    console,
+    document: {
+      getElementById: getElement,
+      createElement: options.fontMeasure ? createCanvasStub(options.fontMeasure) : () => ({ getContext: () => null })
+    },
     window: { close: () => { calls.close += 1; } },
     chrome: {
       runtime: {
-        getManifest: () => ({ version: "1.0.0" }),
+        getManifest: () => ({ version: "1.3.1" }),
         openOptionsPage: () => { calls.openOptionsPage += 1; return openOptionsPage(); }
       },
       storage: {
-        sync: { get: async () => ({ enabled: true }), set: async () => {} },
+        sync: {
+          get: async defaults => ({ ...(defaults ?? {}), ...syncStore }),
+          set: async patch => { Object.assign(syncStore, patch); }
+        },
         local: {
           get: async defaults => ({ ...defaults, ...localStore }),
           set: async patch => { Object.assign(localStore, patch); calls.localSets.push(patch); }
@@ -54,8 +78,16 @@ function createPopupHarness(openOptionsPage = () => Promise.resolve(), siteInfo 
       }
     }
   };
-  vm.runInNewContext(popupSource, context, { filename: "popup.js" });
-  return { calls, elements, getElement, localStore };
+  if (options.runtimeSave) {
+    context.chrome.runtime.sendMessage = async message => {
+      calls.messages.push(message);
+      return options.runtimeSave(message);
+    };
+  }
+  vm.createContext(context);
+  vm.runInContext(coreSource, context, { filename: "core.js" });
+  vm.runInContext(popupSource, context, { filename: "popup.js" });
+  return { calls, elements, getElement, localStore, syncStore };
 }
 
 test("opening Options closes the popup after the request succeeds", async () => {
@@ -106,6 +138,45 @@ test("popup renders concise per-language summary from site info", async () => {
   assert.equal(summary.textContent, "当前页面已应用：日文 5 · 简中 12 · 韩文 1");
 });
 
+test("popup reports a missing configured font instead of silently falling back", async () => {
+  const widthFor = spec => (spec.includes("Installed") ? 140 : 100);
+  const { getElement } = createPopupHarness(() => Promise.resolve(), {
+    ok: true,
+    host: "example.com",
+    ruleCount: 0,
+    dictionaryCount: 0,
+    languageCounts: { ja: 3, "zh-Hans": 2, "zh-Hant": 0, ko: 0 }
+  }, {
+    fontMeasure: widthFor,
+    syncSettings: {
+      jaSans: '"Missing JA", sans-serif',
+      zhHansSans: '"Installed Hans", sans-serif'
+    }
+  });
+  await new Promise(resolve => setTimeout(resolve, 30));
+  const warning = getElement("fontWarning");
+  assert.equal(warning.hidden, false);
+  assert.match(warning.textContent, /日文（Missing JA）未检测到/);
+  assert.doesNotMatch(warning.textContent, /简中/);
+});
+
+test("popup hides the font warning when every applied font is installed", async () => {
+  const widthFor = spec => (spec.includes("Installed") ? 140 : 100);
+  const { getElement } = createPopupHarness(() => Promise.resolve(), {
+    ok: true,
+    host: "example.com",
+    ruleCount: 0,
+    dictionaryCount: 0,
+    languageCounts: { ja: 1, "zh-Hans": 0, "zh-Hant": 0, ko: 0 }
+  }, {
+    fontMeasure: widthFor,
+    syncSettings: { jaSans: '"Installed JA", sans-serif' }
+  });
+  await new Promise(resolve => setTimeout(resolve, 30));
+  assert.equal(getElement("fontWarning").hidden, true);
+  assert.equal(getElement("fontWarning").textContent, "");
+});
+
 test("popup quick dictionary normalizes, deduplicates, and rejects empty terms", async () => {
   const { getElement, localStore } = createPopupHarness(() => Promise.resolve(), {
     ok: true,
@@ -138,4 +209,47 @@ test("popup quick dictionary normalizes, deduplicates, and rejects empty terms",
   await new Promise(resolve => setTimeout(resolve, 10));
   assert.equal(localStore.dictionaryEntries.length, 1);
   assert.equal(localStore.dictionaryEntries[0].language, "zh-Hant");
+});
+
+test("popup delegates quick dictionary writes to the validated service-worker path", async () => {
+  const { getElement, localStore, calls } = createPopupHarness(() => Promise.resolve(), {
+    ok: true,
+    host: "www.bilibili.com",
+    ruleCount: 0,
+    dictionaryCount: 0,
+    languageCounts: { ja: 0, "zh-Hans": 0, "zh-Hant": 0, ko: 0 }
+  }, {
+    runtimeSave: () => ({ ok: true })
+  });
+  await new Promise(resolve => setTimeout(resolve, 20));
+  getElement("quickDictTerm").value = "星海社";
+  getElement("quickDictLanguage").value = "ja";
+  getElement("quickDictScope").value = "global";
+  await getElement("quickDictAdd").listeners.click();
+  await new Promise(resolve => setTimeout(resolve, 10));
+  assert.equal(calls.messages.length, 1);
+  assert.equal(calls.messages[0].type, "CJKCF_SAVE_DICTIONARY_ENTRY");
+  assert.deepEqual(
+    { term: calls.messages[0].entry.term, language: calls.messages[0].entry.language, host: calls.messages[0].entry.host },
+    { term: "星海社", language: "ja", host: "" }
+  );
+  assert.equal(localStore.dictionaryEntries.length, 0);
+});
+
+test("popup surfaces service-worker dictionary rejections", async () => {
+  const { getElement } = createPopupHarness(() => Promise.resolve(), {
+    ok: true,
+    host: "www.bilibili.com",
+    ruleCount: 0,
+    dictionaryCount: 0,
+    languageCounts: { ja: 0, "zh-Hans": 0, "zh-Hant": 0, ko: 0 }
+  }, {
+    runtimeSave: () => ({ ok: false, error: "词典数据无效。" })
+  });
+  await new Promise(resolve => setTimeout(resolve, 20));
+  getElement("quickDictTerm").value = "星海社";
+  getElement("quickDictLanguage").value = "ja";
+  await getElement("quickDictAdd").listeners.click();
+  await new Promise(resolve => setTimeout(resolve, 10));
+  assert.match(getElement("quickDictStatus").textContent, /词典数据无效/);
 });

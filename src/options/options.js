@@ -317,39 +317,12 @@ async function copyPlaygroundReport() {
   }
 }
 
-let fontProbeContext = null;
-let fontProbeBaselines = null;
-const FONT_PROBE_TEXT = "東京の空漢字あいうえお한글WWWWiiii0123456789";
-
-function getFontProbe() {
-  if (fontProbeContext && fontProbeBaselines) return { ctx: fontProbeContext, baselines: fontProbeBaselines };
-  const canvas = document.createElement("canvas");
-  const ctx = canvas.getContext?.("2d");
-  if (!ctx) return null;
-  const bases = ["monospace", "serif", "sans-serif"];
-  const baselines = bases.map(base => {
-    ctx.font = `48px ${base}`;
-    return [base, ctx.measureText(FONT_PROBE_TEXT).width];
-  });
-  fontProbeContext = ctx;
-  fontProbeBaselines = baselines;
-  return { ctx, baselines };
-}
+const fontProbe = Core.createCanvasFontProbe?.() ?? null;
 
 function detectInstalledFont(fontFamily) {
-  const probe = getFontProbe();
-  if (!probe) return { supported: false, matched: null };
-  const candidates = Config.parseFontStack(fontFamily);
-  for (const name of candidates) {
-    const escaped = name.replace(/["\\]/gu, "");
-    for (const [base, baseWidth] of probe.baselines) {
-      probe.ctx.font = `48px "${escaped}", ${base}`;
-      if (Math.abs(probe.ctx.measureText(FONT_PROBE_TEXT).width - baseWidth) > 0.1) {
-        return { supported: true, matched: name };
-      }
-    }
-  }
-  return { supported: true, matched: null };
+  if (!fontProbe) return { supported: false, matched: null };
+  const { families, matched } = fontProbe.probe(fontFamily);
+  return { supported: families.length > 0, matched: matched ?? null };
 }
 
 function updateFontPreviews() {

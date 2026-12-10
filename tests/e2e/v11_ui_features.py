@@ -144,6 +144,14 @@ def main() -> int:
                     opts.close()
 
                     # 2. Popup: language summary + quick dictionary add reflected on live page
+                    # Point the Japanese stack at a font that cannot exist so the
+                    # "applied but falling back" warning is deterministic.
+                    worker.evaluate(
+                        """async () => {
+                          await chrome.storage.sync.set({ jaSans: '"NonExistentCJKFont98765", sans-serif' });
+                        }"""
+                    )
+                    page.wait_for_timeout(500)
                     page.bring_to_front()
                     with ctx.expect_page(timeout=8000) as pending:
                         worker.evaluate(
@@ -154,6 +162,9 @@ def main() -> int:
                     popup.locator("#languageSummary").wait_for(state="visible", timeout=8000)
                     summary_text = popup.locator("#languageSummary").inner_text()
                     checks["popupLanguageSummaryVisible"] = "日文" in summary_text and "简中" in summary_text
+
+                    popup.locator("#fontWarning").wait_for(state="visible", timeout=8000)
+                    checks["popupFlagsMissingFont"] = "未检测到" in popup.locator("#fontWarning").inner_text()
 
                     popup.locator("#quickDictPanel summary").click()
                     popup.locator("#quickDictTerm").fill("自然")
@@ -174,7 +185,7 @@ def main() -> int:
     except Exception as exc:
         result["error"] = repr(exc)
 
-    result["status"] = "PASS" if len(checks) == 13 and all(checks.values()) and not result.get("error") else "FAIL"
+    result["status"] = "PASS" if len(checks) == 14 and all(checks.values()) and not result.get("error") else "FAIL"
     write_json(args.output / "v11-ui.json", result)
     print(json.dumps(result, ensure_ascii=True), flush=True)
     return 0 if result["status"] == "PASS" else 1

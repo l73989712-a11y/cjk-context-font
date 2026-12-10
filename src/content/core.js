@@ -108,6 +108,68 @@
     return RECOGNITION_PROFILES[VALID_RECOGNITION_MODES.has(mode) ? mode : "balanced"];
   }
 
+  const GENERIC_FONT_FAMILIES = new Set([
+    "serif", "sans-serif", "monospace", "cursive", "fantasy",
+    "system-ui", "ui-serif", "ui-sans-serif", "ui-monospace", "ui-rounded",
+    "emoji", "math", "fangsong"
+  ]);
+  const FONT_PROBE_TEXT = "東京の空漢字あいうえお한글WWWWiiii0123456789";
+  const FONT_PROBE_BASELINES = Object.freeze(["monospace", "serif", "sans-serif"]);
+
+  function parseFontFamilies(stack) {
+    return String(stack ?? "")
+      .split(",")
+      .map(part => part.trim().replace(/^["']|["']$/gu, "").trim())
+      .filter(name => name.length > 0 && !GENERIC_FONT_FAMILIES.has(name.toLowerCase()));
+  }
+
+  /*
+   * Canvas text metrics are the only permission-free way to tell whether a
+   * local family is really installed: document.fonts.check() answers true for
+   * names it cannot resolve, which produced false "installed" badges.
+   * A candidate is installed when its width differs from every generic base.
+   */
+  function createFontProbe({ measure, text = FONT_PROBE_TEXT, baselines = FONT_PROBE_BASELINES } = {}) {
+    if (typeof measure !== "function") return null;
+    const widths = new Map();
+    function widthOf(spec) {
+      if (!widths.has(spec)) {
+        const value = Number(measure(spec));
+        widths.set(spec, Number.isFinite(value) ? value : 0);
+      }
+      return widths.get(spec);
+    }
+    return Object.freeze({
+      text,
+      probe(stack) {
+        const families = parseFontFamilies(stack);
+        for (const family of families) {
+          const escaped = family.replace(/["\\]/gu, "");
+          for (const base of baselines) {
+            if (Math.abs(widthOf(`48px "${escaped}", ${base}`) - widthOf(`48px ${base}`)) > 0.1) {
+              return { families, matched: family };
+            }
+          }
+        }
+        return { families, matched: null };
+      }
+    });
+  }
+
+  function createCanvasFontProbe(text = FONT_PROBE_TEXT) {
+    if (typeof document === "undefined" || typeof document.createElement !== "function") return null;
+    const canvas = document.createElement("canvas");
+    const context = canvas?.getContext?.("2d");
+    if (!context) return null;
+    return createFontProbe({
+      text,
+      measure: spec => {
+        context.font = spec;
+        return context.measureText(text).width;
+      }
+    });
+  }
+
   function countMatches(text, regex) {
     return text.match(regex)?.length ?? 0;
   }
@@ -458,6 +520,10 @@
     RE,
     normalizeLanguageTag,
     normalizeDictionaryTerm,
+    parseFontFamilies,
+    createFontProbe,
+    createCanvasFontProbe,
+    FONT_PROBE_TEXT,
     findDictionaryMatch,
     analyzeScripts,
     analyzeText,

@@ -36,6 +36,14 @@
   let lastContextTarget = null;
   let observedRoots = new WeakSet();
   let serifCache = new WeakMap();
+  const fontProbe = Core.createCanvasFontProbe();
+  const fontAvailability = new Map();
+  const FONT_STACK_KEYS = Object.freeze({
+    ja: Object.freeze({ sans: "jaSans", serif: "jaSerif" }),
+    "zh-Hans": Object.freeze({ sans: "zhHansSans", serif: "zhHansSerif" }),
+    "zh-Hant": Object.freeze({ sans: "zhHantSans", serif: "zhHantSerif" }),
+    ko: Object.freeze({ sans: "koSans", serif: "koSerif" })
+  });
   const characterTimers = new Map();
   const CHARACTER_MAX_WAIT_MS = 1000;
   let characterFlushTimer = null;
@@ -190,6 +198,23 @@
 
   function segmentText(text, parentElement) {
     return textEngine.segmentText(text, parentElement);
+  }
+
+  // Explain "nothing changed" honestly: the rule may be applied while the
+  // configured local family is missing and the page falls back silently.
+  function fontStatusFor(language, serif) {
+    if (!fontProbe) return null;
+    const keys = FONT_STACK_KEYS[language];
+    if (!keys) return null;
+    const key = serif ? keys.serif : keys.sans;
+    const stack = settings[key];
+    if (!stack) return null;
+    const cacheKey = `${key}\u001f${stack}`;
+    if (!fontAvailability.has(cacheKey)) {
+      if (fontAvailability.size > 64) fontAvailability.clear();
+      fontAvailability.set(cacheKey, fontProbe.probe(stack).matched);
+    }
+    return { key, matched: fontAvailability.get(cacheKey) };
   }
 
   function isSerif(element) {
@@ -1419,17 +1444,28 @@
       ids: matching.map(rule => rule.id)
     });
     if (response?.ok) {
-      const affected = new Set([target]);
+      // Only drop a manual mark that the deleted rule itself produced; a
+      // temporary right-click mark in another language stays the user's choice.
+      const affected = new Map();
+      const addAffected = (element, languages) => {
+        if (!element) return;
+        if (!affected.has(element)) affected.set(element, new Set());
+        for (const language of languages) {
+          if (VALID_LANGUAGES.has(language)) affected.get(element).add(language);
+        }
+      };
+      addAffected(target, matching.map(rule => rule.language));
       for (const rule of matching) {
         try {
-          const matchedElement = target.closest(rule.selector);
-          if (matchedElement) affected.add(matchedElement);
+          addAffected(target.closest(rule.selector), [rule.language]);
         } catch {
           // 忽略无效选择器。
         }
       }
-      for (const element of affected) {
-        delete element.dataset.cjkcfManualLanguage;
+      for (const [element, languages] of affected) {
+        if (languages.has(element.dataset?.cjkcfManualLanguage)) {
+          delete element.dataset.cjkcfManualLanguage;
+        }
         clearAppliedElement(element);
         delete element.dataset.cjkcfApplied;
         enqueueScan(element);
@@ -1464,7 +1500,13 @@
       const reason = appliedEl.dataset.cjkcfReason || "auto";
       const conf = appliedEl.dataset.cjkcfConfidence ? `${Math.round(Number(appliedEl.dataset.cjkcfConfidence) * 100)}%` : "";
       const styleLabel = appliedEl.classList.contains("cjkcf-serif") ? "衬线" : "无衬线";
-      showToast(`识别结果：${langLabel}${conf ? `（${conf}）` : ""} · 依据：${reason} · 样式：${styleLabel}`, 4500);
+      const status = fontStatusFor(lang, appliedEl.classList.contains("cjkcf-serif"));
+      const fontLabel = !status
+        ? ""
+        : status.matched
+          ? ` · 字体：${status.matched}`
+          : " · ⚠ 配置字体未安装，已回退系统默认";
+      showToast(`识别结果：${langLabel}${conf ? `（${conf}）` : ""} · 依据：${reason} · 样式：${styleLabel}${fontLabel}`, 5000);
       return;
     }
     const sample = (target.textContent ?? "").trim().slice(0, 120);
@@ -1620,6 +1662,36 @@
     return false;
   });
 
+  /*
+   * Options, the popup and other tabs all rewrite whole `siteConfigs`,
+   * `siteRules` and `dictionaryEntries` objects. Only a change that can alter
+   * this page's outcome deserves a cleanup + full rescan.
+   */
+  function localChangeAffectsPage(changes) {
+    const host = currentHost();
+    const configChange = changes.siteConfigs;
+    if (configChange) {
+      const before = configChange.oldValue?.[host] ?? null;
+      const after = configChange.newValue?.[host] ?? null;
+      if (JSON.stringify(before) !== JSON.stringify(after)) return true;
+    }
+    const rulesChange = changes.siteRules;
+    if (rulesChange) {
+      const pickRules = value => JSON.stringify(
+        (Array.isArray(value) ? value : []).filter(rule => rule?.host === host)
+      );
+      if (pickRules(rulesChange.oldValue) !== pickRules(rulesChange.newValue)) return true;
+    }
+    const dictionaryChange = changes.dictionaryEntries;
+    if (dictionaryChange) {
+      const pickEntries = value => JSON.stringify(
+        (Array.isArray(value) ? value : []).filter(entry => !entry?.host || entry.host === host)
+      );
+      if (pickEntries(dictionaryChange.oldValue) !== pickEntries(dictionaryChange.newValue)) return true;
+    }
+    return false;
+  }
+
   chrome.storage.onChanged.addListener((changes, areaName) => {
     if (areaName === "sync") {
       const detectionKeys = new Set([
@@ -1635,7 +1707,9 @@
       return;
     }
 
-    if (areaName === "local" && (changes.siteRules || changes.siteConfigs || changes.dictionaryEntries)) {
+    if (areaName === "local" &&
+        (changes.siteRules || changes.siteConfigs || changes.dictionaryEntries) &&
+        localChangeAffectsPage(changes)) {
       void reloadAndRescan();
     }
   });

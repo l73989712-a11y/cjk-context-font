@@ -1,4 +1,4 @@
-# CJK Context Font 1.3.0
+# CJK Context Font 1.3.1
 
 [English](README.en.md)
 
@@ -12,11 +12,22 @@
 
 ## 安装
 
-1. 获取 `cjk-context-font-1.3.0-chromium.zip`：可从 GitHub Releases 下载，或在源码目录运行 `npm run package` 本地生成；
+**从源码目录直接加载（开发者最方便）**：运行 `npm run build`（或 `npm run package`）后，在 `chrome://extensions` 启用开发者模式，点击“加载未打包的扩展程序”，选择仓库内的 `dist/chromium` 目录。之后每次重新构建，只需在扩展页点击刷新按钮。
+
+**从发行包安装**：
+
+1. 从 GitHub Releases 下载 `cjk-context-font-1.3.1-chromium.zip`；
 2. 完整解压；
 3. 打开 `chrome://extensions` 并启用开发者模式；
 4. 点击“加载未打包的扩展程序”；
 5. 选择直接包含 `manifest.json` 的解压目录。
+
+## 日常使用
+
+- **工具栏弹窗**：全局/当前网站开关、此站纯汉字默认语言、当前页面已应用语言统计、配置字体缺失提示、快速添加个人词典；
+- **网页右键菜单**：临时指定或记住某元素的语言、加入全局/本站词典、**查看当前文字识别结果**（语言、置信度、依据、实际命中的本机字体）；
+- **快捷键** `Alt+Shift+C`：一键启用/停用当前网站（可在 `chrome://extensions/shortcuts` 修改）；
+- **设置页**：一键字体预设（Windows / Noto·思源 / macOS / 衬线）与已安装字体检测、个人词典与站点规则筛选和编辑、识别试验台、完整备份与恢复。
 
 ## 为什么需要它
 

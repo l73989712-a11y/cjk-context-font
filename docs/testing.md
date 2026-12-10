@@ -10,6 +10,13 @@
 - `npm run docs:check`: verifies local Markdown links, the single changelog heading, and version consistency.
 - `npm run test:package`: verifies ZIP structure, exclusions, names, and repeatable SHA-256 values.
 
+Additional real-browser suites (local Windows runs, isolated temporary profiles):
+
+- `tests/e2e/manual_corrections.py --chromium <chrome.exe> --output <dir>`: context-menu corrections, selection wrap/unwrap, persistent site rules, dictionary save/remove, protected targets, inspect toast and the toggle-site command message.
+- `tests/e2e/v11_ui_features.py --chromium <chrome.exe> --output <dir>`: options font presets, installed-font badges, dirty-state badge, dictionary add/inline edit/filter, sanitized rule import, live storage sync, popup language summary and quick dictionary.
+- `tests/e2e/conversation_soak.py --chromium <chrome.exe> --output <dir> --seconds 120`: synthetic streaming AI-conversation soak (queue drops, heap, actual fonts).
+- `tests/e2e/r4_chrome_ui_smoke.py --output <dir>`: Google Chrome Stable supported Developer-mode "Load unpacked" flow with actual platform-font verification.
+
 The CI workflow runs all checks. The E2E tests require the Python Playwright package and a Chromium installation; the extension-loading test is headed and uses Xvfb on Linux CI.
 
 ## R1 harness

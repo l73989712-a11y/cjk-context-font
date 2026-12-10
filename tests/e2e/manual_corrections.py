@@ -88,6 +88,7 @@ def main():
                     page.wait_for_timeout(300)
                     inspect_toast = page.evaluate("()=>document.getElementById('cjkcf-toast-host')?.shadowRoot?.textContent || ''")
                     checks['inspectAppliedToast'] = '识别结果：日文' in inspect_toast
+                    checks['inspectShowsFontStatus'] = '字体' in inspect_toast
                     command('#code', 'inspect')
                     page.wait_for_timeout(300)
                     protected_toast = page.evaluate("()=>document.getElementById('cjkcf-toast-host')?.shadowRoot?.textContent || ''")
@@ -105,7 +106,7 @@ def main():
                     ctx.close()
     except Exception as e:
         result['error'] = repr(e)
-    result['status'] = 'PASS' if len(checks) == 15 and all(checks.values()) and not result.get('error') else 'FAIL'
+    result['status'] = 'PASS' if len(checks) == 16 and all(checks.values()) and not result.get('error') else 'FAIL'
     write_json(args.output / 'manual.json', result)
     print(json.dumps(result, ensure_ascii=True), flush=True)
     return 0 if result['status'] == 'PASS' else 1
