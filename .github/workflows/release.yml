@@ -6,7 +6,7 @@ permissions:
   contents: write
 jobs:
   release:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -15,16 +15,21 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
       - run: python -m pip install playwright
-      - name: Install Playwright Chromium (retry on flaky apt mirrors)
+      - name: Install Playwright Chromium
         shell: bash
         run: |
+          set -uo pipefail
+          ok=0
           for attempt in 1 2 3; do
-            if python -m playwright install --with-deps chromium; then exit 0; fi
-            echo "playwright install failed (attempt $attempt); refreshing apt and retrying"
+            if python -m playwright install --with-deps chromium; then ok=1; break; fi
+            echo "playwright install --with-deps failed (attempt $attempt); refreshing apt"
             sudo apt-get update || true
-            sleep 20
+            sleep 15
           done
-          exit 1
+          if [ "$ok" -ne 1 ]; then
+            echo "Falling back to a browser-only install"
+            python -m playwright install chromium
+          fi
       - run: npm run check
       - run: npm run docs:check
       - run: npm test
