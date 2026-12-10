@@ -11,6 +11,65 @@
   const MAX_RULES = 2000;
   const MAX_DICTIONARY_ENTRIES = 4000;
   const MAX_SITE_CONFIGS = 2000;
+  const GENERIC_FONT_FAMILIES = new Set([
+    "serif", "sans-serif", "monospace", "cursive", "fantasy",
+    "system-ui", "ui-serif", "ui-sans-serif", "ui-monospace", "ui-rounded",
+    "emoji", "math", "fangsong"
+  ]);
+
+  const FONT_PRESETS = Object.freeze({
+    windows: Object.freeze({
+      label: "Windows 推荐",
+      jaSans: '"Noto Sans JP","Noto Sans CJK JP","Yu Gothic UI","Yu Gothic","Meiryo",sans-serif',
+      jaSerif: '"Noto Serif JP","Noto Serif CJK JP","Yu Mincho","MS PMincho",serif',
+      zhHansSans: '"Microsoft YaHei UI","Microsoft YaHei","Noto Sans CJK SC","Source Han Sans SC",sans-serif',
+      zhHansSerif: '"Noto Serif CJK SC","Source Han Serif SC","SimSun",serif',
+      zhHantSans: '"Microsoft JhengHei UI","Microsoft JhengHei","Noto Sans CJK TC","Source Han Sans TC",sans-serif',
+      zhHantSerif: '"Noto Serif CJK TC","Source Han Serif TC","PMingLiU",serif',
+      koSans: '"Noto Sans KR","Noto Sans CJK KR","Malgun Gothic",sans-serif',
+      koSerif: '"Noto Serif KR","Noto Serif CJK KR","Batang",serif'
+    }),
+    noto: Object.freeze({
+      label: "Noto · 思源黑体",
+      jaSans: '"Noto Sans CJK JP","Source Han Sans JP","Noto Sans JP","Yu Gothic UI",sans-serif',
+      jaSerif: '"Noto Serif CJK JP","Source Han Serif JP","Noto Serif JP","Yu Mincho",serif',
+      zhHansSans: '"Noto Sans CJK SC","Source Han Sans SC","Microsoft YaHei UI",sans-serif',
+      zhHansSerif: '"Noto Serif CJK SC","Source Han Serif SC","SimSun",serif',
+      zhHantSans: '"Noto Sans CJK TC","Source Han Sans TC","Microsoft JhengHei UI",sans-serif',
+      zhHantSerif: '"Noto Serif CJK TC","Source Han Serif TC","PMingLiU",serif',
+      koSans: '"Noto Sans CJK KR","Source Han Sans KR","Noto Sans KR","Malgun Gothic",sans-serif',
+      koSerif: '"Noto Serif CJK KR","Source Han Serif KR","Noto Serif KR","Batang",serif'
+    }),
+    macos: Object.freeze({
+      label: "macOS 推荐",
+      jaSans: '"Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif',
+      jaSerif: '"Hiragino Mincho ProN","Noto Serif JP",serif',
+      zhHansSans: '"PingFang SC","Hiragino Sans GB","Noto Sans CJK SC",sans-serif',
+      zhHansSerif: '"Songti SC","Noto Serif CJK SC",serif',
+      zhHantSans: '"PingFang TC","Hiragino Sans CNS","Noto Sans CJK TC",sans-serif',
+      zhHantSerif: '"Songti TC","Noto Serif CJK TC",serif',
+      koSans: '"Apple SD Gothic Neo","Noto Sans KR",sans-serif',
+      koSerif: '"AppleMyungjo","Noto Serif KR",serif'
+    }),
+    serif: Object.freeze({
+      label: "衬线阅读",
+      jaSans: '"Noto Serif JP","Noto Serif CJK JP","Yu Mincho","Hiragino Mincho ProN",serif',
+      jaSerif: '"Noto Serif JP","Noto Serif CJK JP","Yu Mincho","Hiragino Mincho ProN",serif',
+      zhHansSans: '"Noto Serif CJK SC","Source Han Serif SC","Songti SC","SimSun",serif',
+      zhHansSerif: '"Noto Serif CJK SC","Source Han Serif SC","Songti SC","SimSun",serif',
+      zhHantSans: '"Noto Serif CJK TC","Source Han Serif TC","Songti TC","PMingLiU",serif',
+      zhHantSerif: '"Noto Serif CJK TC","Source Han Serif TC","Songti TC","PMingLiU",serif',
+      koSans: '"Noto Serif KR","Noto Serif CJK KR","Batang",serif',
+      koSerif: '"Noto Serif KR","Noto Serif CJK KR","Batang",serif'
+    })
+  });
+
+  function parseFontStack(fontFamily) {
+    return String(fontFamily ?? "")
+      .split(",")
+      .map(part => part.trim().replace(/^["']|["']$/gu, "").trim())
+      .filter(name => name.length > 0 && !GENERIC_FONT_FAMILIES.has(name.toLowerCase()));
+  }
 
   function cleanString(value, maxLength = 500) {
     return String(value ?? "").trim().slice(0, maxLength);
@@ -120,6 +179,18 @@
     };
   }
 
+  function parseRulesImport(value) {
+    const payload = typeof value === "string" ? JSON.parse(value) : value;
+    if (!payload || payload.format !== "cjk-context-font-rules") {
+      throw new Error("文件格式不正确");
+    }
+    return sanitizeLocalData({
+      siteRules: payload.siteRules,
+      siteConfigs: payload.siteConfigs,
+      dictionaryEntries: payload.dictionaryEntries
+    });
+  }
+
   function mergeLocalData(current, incoming) {
     const existing = sanitizeLocalData(current);
     const imported = sanitizeLocalData(incoming);
@@ -131,6 +202,13 @@
   }
 
   return Object.freeze({
-    sanitizeSyncSettings, sanitizeLocalData, createBackup, parseBackup, mergeLocalData
+    FONT_PRESETS,
+    parseFontStack,
+    sanitizeSyncSettings,
+    sanitizeLocalData,
+    createBackup,
+    parseBackup,
+    parseRulesImport,
+    mergeLocalData
   });
 });

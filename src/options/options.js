@@ -110,13 +110,26 @@ function createDeleteButton(onClick) {
 function renderRules() {
   const container = document.getElementById("rulesList");
   container.replaceChildren();
+  const query = String(document.getElementById("rulesFilter")?.value ?? "").trim().toLowerCase();
 
-  const rules = [...localState.siteRules].sort((a, b) =>
+  const allRules = [...localState.siteRules].sort((a, b) =>
     String(a.host).localeCompare(String(b.host)) || Number(b.createdAt) - Number(a.createdAt)
   );
 
-  if (rules.length === 0) {
+  if (allRules.length === 0) {
     container.append(createEmpty("尚未保存站点规则。"));
+    return;
+  }
+
+  const rules = query
+    ? allRules.filter(rule => {
+      const langLabel = LANGUAGE_NAMES[rule.language] ?? rule.language;
+      return `${rule.host} ${rule.selector} ${rule.sample ?? ""} ${langLabel}`.toLowerCase().includes(query);
+    })
+    : allRules;
+
+  if (rules.length === 0) {
+    container.append(createEmpty("没有匹配筛选条件的站点规则。"));
     return;
   }
 
@@ -148,12 +161,23 @@ function renderRules() {
 function renderDictionary() {
   const container = document.getElementById("dictionaryList");
   container.replaceChildren();
-  const entries = [...localState.dictionaryEntries].sort((a, b) =>
+  const query = String(document.getElementById("dictionaryFilter")?.value ?? "").trim().toLowerCase();
+  const allEntries = [...localState.dictionaryEntries].sort((a, b) =>
     String(a.host ?? "").localeCompare(String(b.host ?? "")) ||
     String(a.term ?? "").localeCompare(String(b.term ?? ""))
   );
-  if (entries.length === 0) {
+  if (allEntries.length === 0) {
     container.append(createEmpty("个人词典为空。可以使用上方表单或网页右键菜单添加。"));
+    return;
+  }
+  const entries = query
+    ? allEntries.filter(entry => {
+      const langLabel = LANGUAGE_NAMES[entry.language] ?? entry.language;
+      return `${entry.term} ${entry.host || "所有网站"} ${langLabel}`.toLowerCase().includes(query);
+    })
+    : allEntries;
+  if (entries.length === 0) {
+    container.append(createEmpty("没有匹配筛选条件的词典项。"));
     return;
   }
   for (const entry of entries) {
@@ -254,17 +278,78 @@ async function copyPlaygroundReport() {
   if (!lastPlaygroundReport) runPlayground();
   try {
     await navigator.clipboard.writeText(JSON.stringify(lastPlaygroundReport, null, 2));
-    setStatus("已复制误判报告。报告只包含试验台中主动输入的文字。 ");
+    setStatus("已复制误判报告。报告只包含试验台中主动输入的文字。");
   } catch (error) {
     setStatus(`复制失败：${error.message}`);
   }
 }
 
+let fontProbeContext = null;
+let fontProbeBaselines = null;
+const FONT_PROBE_TEXT = "東京の空漢字あいうえお한글WWWWiiii0123456789";
+
+function getFontProbe() {
+  if (fontProbeContext && fontProbeBaselines) return { ctx: fontProbeContext, baselines: fontProbeBaselines };
+  const canvas = document.createElement("canvas");
+  const ctx = canvas.getContext?.("2d");
+  if (!ctx) return null;
+  const bases = ["monospace", "serif", "sans-serif"];
+  const baselines = bases.map(base => {
+    ctx.font = `48px ${base}`;
+    return [base, ctx.measureText(FONT_PROBE_TEXT).width];
+  });
+  fontProbeContext = ctx;
+  fontProbeBaselines = baselines;
+  return { ctx, baselines };
+}
+
+function detectInstalledFont(fontFamily) {
+  const probe = getFontProbe();
+  if (!probe) return { supported: false, matched: null };
+  const candidates = Config.parseFontStack(fontFamily);
+  for (const name of candidates) {
+    const escaped = name.replace(/["\\]/gu, "");
+    for (const [base, baseWidth] of probe.baselines) {
+      probe.ctx.font = `48px "${escaped}", ${base}`;
+      if (Math.abs(probe.ctx.measureText(FONT_PROBE_TEXT).width - baseWidth) > 0.1) {
+        return { supported: true, matched: name };
+      }
+    }
+  }
+  return { supported: true, matched: null };
+}
+
 function updateFontPreviews() {
   for (const preview of document.querySelectorAll("[data-preview-font]")) {
-    const input = document.getElementById(preview.dataset.previewFont);
-    if (input) preview.style.fontFamily = input.value;
+    const key = preview.dataset.previewFont;
+    const input = document.getElementById(key);
+    if (!input) continue;
+    preview.style.fontFamily = input.value;
+    const badge = document.querySelector(`[data-font-status="${key}"]`);
+    if (!badge) continue;
+    const probe = detectInstalledFont(input.value);
+    if (!probe.supported) {
+      badge.textContent = "";
+      badge.className = "font-status";
+    } else if (probe.matched) {
+      badge.textContent = `✓ 已命中：${probe.matched}`;
+      badge.className = "font-status font-status--ok";
+    } else {
+      badge.textContent = "⚠ 未检测到列表中字体（将回退系统默认）";
+      badge.className = "font-status font-status--warn";
+    }
   }
+}
+
+function applyFontPreset(presetId) {
+  const preset = Config.FONT_PRESETS?.[presetId];
+  if (!preset) return;
+  for (const key of ["jaSans", "jaSerif", "zhHansSans", "zhHansSerif", "zhHantSans", "zhHantSerif", "koSans", "koSerif"]) {
+    const input = document.getElementById(key);
+    if (input && preset[key]) input.value = preset[key];
+  }
+  updateFontPreviews();
+  setStatus(`已载入“${preset.label}”预设，点击“保存设置”后生效。`);
 }
 
 function renderSiteConfigs() {
@@ -344,45 +429,19 @@ async function exportRules() {
     dictionaryEntries: localState.dictionaryEntries
   };
   downloadJson(payload, "cjk-context-font-rules.json");
-  setStatus("已导出站点规则。 ");
+  setStatus("已导出站点规则。");
 }
 
 async function importRules(file) {
   try {
-    const payload = JSON.parse(await file.text());
-    if (payload?.format !== "cjk-context-font-rules") throw new Error("文件格式不正确");
-    const importedRules = Array.isArray(payload.siteRules) ? payload.siteRules : [];
-    const importedConfigs = payload.siteConfigs && typeof payload.siteConfigs === "object"
-      ? payload.siteConfigs
-      : {};
-    const importedDictionary = Array.isArray(payload.dictionaryEntries) ? payload.dictionaryEntries : [];
-
-    const byKey = new Map();
-    for (const rule of [...localState.siteRules, ...importedRules]) {
-      if (!rule?.host || !rule?.selector || !rule?.language) continue;
-      byKey.set(`${rule.host}\n${rule.selector}`, rule);
-    }
-
-    const dictionaryByKey = new Map();
-    for (const entry of [...localState.dictionaryEntries, ...importedDictionary]) {
-      const term = Core.normalizeDictionaryTerm(entry?.term);
-      if (!term || !entry?.language) continue;
-      const host = String(entry.host ?? "").toLowerCase();
-      const matchMode = entry.matchMode === "contains" ? "contains" : "exact";
-      dictionaryByKey.set(`${host}
-${matchMode}
-${term}`, {
-        ...entry, id: entry.id || crypto.randomUUID(), term, host, matchMode
-      });
-    }
-    localState.siteRules = [...byKey.values()];
-    localState.siteConfigs = { ...localState.siteConfigs, ...importedConfigs };
-    localState.dictionaryEntries = [...dictionaryByKey.values()];
+    if (file.size > 2 * 1024 * 1024) throw new Error("规则文件超过 2 MB");
+    const imported = Config.parseRulesImport(await file.text());
+    localState = Config.mergeLocalData(localState, imported);
     await chrome.storage.local.set(localState);
     renderDictionary();
     renderRules();
     renderSiteConfigs();
-    setStatus("已导入并合并站点规则。 ");
+    setStatus("已导入并合并站点规则。");
   } catch (error) {
     setStatus(`导入失败：${error.message}`);
   }
@@ -437,6 +496,19 @@ async function clearLocalData() {
 }
 
 document.getElementById("addDictionary").addEventListener("click", addDictionaryEntry);
+for (const id of ["dictionaryTerm", "dictionaryHost"]) {
+  document.getElementById(id).addEventListener("keydown", event => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      void addDictionaryEntry();
+    }
+  });
+}
+document.getElementById("dictionaryFilter")?.addEventListener("input", renderDictionary);
+document.getElementById("rulesFilter")?.addEventListener("input", renderRules);
+for (const button of document.querySelectorAll("[data-font-preset]")) {
+  button.addEventListener("click", () => applyFontPreset(button.dataset.fontPreset));
+}
 document.getElementById("runPlayground").addEventListener("click", runPlayground);
 document.getElementById("copyPlaygroundReport").addEventListener("click", copyPlaygroundReport);
 for (const id of ["jaSans", "jaSerif", "zhHansSans", "zhHansSerif", "zhHantSans", "zhHantSerif", "koSans", "koSerif"]) {
@@ -462,6 +534,24 @@ document.getElementById("backupFile").addEventListener("change", event => {
   event.target.value = "";
 });
 document.getElementById("clearLocalData").addEventListener("click", clearLocalData);
+chrome.storage?.onChanged?.addListener((changes, areaName) => {
+  if (areaName !== "local") return;
+  if (changes.siteRules) {
+    localState.siteRules = Array.isArray(changes.siteRules.newValue) ? changes.siteRules.newValue : [];
+    renderRules();
+  }
+  if (changes.dictionaryEntries) {
+    localState.dictionaryEntries = Array.isArray(changes.dictionaryEntries.newValue) ? changes.dictionaryEntries.newValue : [];
+    renderDictionary();
+  }
+  if (changes.siteConfigs) {
+    localState.siteConfigs = changes.siteConfigs.newValue && typeof changes.siteConfigs.newValue === "object"
+      ? changes.siteConfigs.newValue
+      : {};
+    renderSiteConfigs();
+  }
+});
+
 initializeVersionLabels();
 
 restore().catch(error => setStatus(`读取设置失败：${error.message}`));

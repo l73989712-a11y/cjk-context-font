@@ -24,7 +24,8 @@ function createPopupHarness(openOptionsPage = () => Promise.resolve(), siteInfo 
     return elements.get(id);
   };
 
-  const calls = { openOptionsPage: 0, close: 0 };
+  const localStore = { siteConfigs: {}, dictionaryEntries: [] };
+  const calls = { openOptionsPage: 0, close: 0, localSets: [] };
   const context = {
     Intl,
     Promise,
@@ -39,7 +40,10 @@ function createPopupHarness(openOptionsPage = () => Promise.resolve(), siteInfo 
       },
       storage: {
         sync: { get: async () => ({ enabled: true }), set: async () => {} },
-        local: { get: async () => ({ siteConfigs: {} }), set: async () => {} }
+        local: {
+          get: async defaults => ({ ...defaults, ...localStore }),
+          set: async patch => { Object.assign(localStore, patch); calls.localSets.push(patch); }
+        }
       },
       tabs: {
         query: async () => (siteInfo ? [{ id: 1 }] : []),
@@ -51,7 +55,7 @@ function createPopupHarness(openOptionsPage = () => Promise.resolve(), siteInfo 
     }
   };
   vm.runInNewContext(popupSource, context, { filename: "popup.js" });
-  return { calls, elements };
+  return { calls, elements, getElement, localStore };
 }
 
 test("opening Options closes the popup after the request succeeds", async () => {
@@ -100,4 +104,38 @@ test("popup renders concise per-language summary from site info", async () => {
   const summary = elements.get("languageSummary");
   assert.equal(summary.hidden, false);
   assert.equal(summary.textContent, "当前页面已应用：日文 5 · 简中 12 · 韩文 1");
+});
+
+test("popup quick dictionary normalizes, deduplicates, and rejects empty terms", async () => {
+  const { getElement, localStore } = createPopupHarness(() => Promise.resolve(), {
+    ok: true,
+    host: "www.bilibili.com",
+    ruleCount: 0,
+    dictionaryCount: 0,
+    languageCounts: { ja: 1, "zh-Hans": 0, "zh-Hant": 0, ko: 0 }
+  });
+  await new Promise(resolve => setTimeout(resolve, 20));
+
+  getElement("quickDictTerm").value = "   ";
+  await getElement("quickDictAdd").listeners.click();
+  await new Promise(resolve => setTimeout(resolve, 10));
+  assert.equal(localStore.dictionaryEntries.length, 0);
+  assert.match(getElement("quickDictStatus").textContent, /1–160/);
+
+  getElement("quickDictTerm").value = "  紅蓮華  ";
+  getElement("quickDictLanguage").value = "ja";
+  getElement("quickDictScope").value = "site";
+  await getElement("quickDictAdd").listeners.click();
+  await new Promise(resolve => setTimeout(resolve, 10));
+  assert.equal(localStore.dictionaryEntries.length, 1);
+  assert.equal(localStore.dictionaryEntries[0].term, "紅蓮華");
+  assert.equal(localStore.dictionaryEntries[0].host, "www.bilibili.com");
+  assert.equal(getElement("quickDictTerm").value, "");
+
+  getElement("quickDictTerm").value = "紅蓮華";
+  getElement("quickDictLanguage").value = "zh-Hant";
+  await getElement("quickDictAdd").listeners.click();
+  await new Promise(resolve => setTimeout(resolve, 10));
+  assert.equal(localStore.dictionaryEntries.length, 1);
+  assert.equal(localStore.dictionaryEntries[0].language, "zh-Hant");
 });

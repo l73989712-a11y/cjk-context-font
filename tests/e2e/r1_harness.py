@@ -41,10 +41,22 @@ class QuietHandler(http.server.SimpleHTTPRequestHandler):
         pass
 
 
+UNSAFE_PORTS = {1719, 1720, 1723, 2049, 3659, 4045, 5060, 5061, 6000, 6566, 6665, 6666, 6667, 6668, 6669, 6697, 10080}
+
+
 @contextlib.contextmanager
 def serve_directory(path: Path):
     handler = lambda *args, **kwargs: QuietHandler(*args, directory=str(path), **kwargs)
-    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    server = None
+    for _ in range(12):
+        candidate = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+        port = candidate.server_address[1]
+        if port >= 1024 and port not in UNSAFE_PORTS:
+            server = candidate
+            break
+        candidate.server_close()
+    if server is None:
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:

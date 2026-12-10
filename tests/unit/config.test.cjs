@@ -100,3 +100,44 @@ test("mergeLocalData combines and deduplicates sanitized local data", () => {
   assert.equal(merged.dictionaryEntries[0].id, "new-term");
   assert.equal(current.dictionaryEntries[0].language, "ja");
 });
+
+test("parseFontStack extracts named fonts and ignores generic CSS families", () => {
+  assert.deepEqual(
+    Config.parseFontStack('"Noto Sans JP", \'Yu Gothic UI\', Meiryo, sans-serif, system-ui'),
+    ["Noto Sans JP", "Yu Gothic UI", "Meiryo"]
+  );
+  assert.deepEqual(Config.parseFontStack("serif, sans-serif"), []);
+  assert.deepEqual(Config.parseFontStack(""), []);
+});
+
+test("FONT_PRESETS provide all 8 font keys across platforms", () => {
+  const keys = ["jaSans", "jaSerif", "zhHansSans", "zhHansSerif", "zhHantSans", "zhHantSerif", "koSans", "koSerif"];
+  for (const id of ["windows", "noto", "macos", "serif"]) {
+    const preset = Config.FONT_PRESETS[id];
+    assert.ok(preset && preset.label);
+    for (const key of keys) assert.ok(Config.parseFontStack(preset[key]).length >= 1, `${id}.${key}`);
+  }
+});
+
+test("parseRulesImport validates format and strips invalid entries", () => {
+  const payload = JSON.stringify({
+    format: "cjk-context-font-rules",
+    version: 2,
+    siteRules: [
+      { host: "example.com", selector: ".ok", language: "ja" },
+      { host: "example.com", selector: ".bad", language: "invalid-lang" }
+    ],
+    siteConfigs: { "HTTPS://Example.COM/": { enabled: false, defaultLanguage: "zh-Hant" } },
+    dictionaryEntries: [
+      { term: " 紅蓮華 ", language: "ja", matchMode: "exact", host: "" },
+      { term: "bad", language: "en", matchMode: "exact", host: "" }
+    ]
+  });
+  const parsed = Config.parseRulesImport(payload);
+  assert.equal(parsed.siteRules.length, 1);
+  assert.equal(parsed.siteRules[0].selector, ".ok");
+  assert.deepEqual(parsed.siteConfigs["example.com"], { enabled: false, defaultLanguage: "zh-Hant" });
+  assert.equal(parsed.dictionaryEntries.length, 1);
+  assert.equal(parsed.dictionaryEntries[0].term, "紅蓮華");
+  assert.throws(() => Config.parseRulesImport(JSON.stringify({ format: "wrong" })));
+});

@@ -1,6 +1,6 @@
 # Privacy Policy
 
-CJK Context Font 1.0.0 performs language detection entirely inside the user's browser.
+CJK Context Font 1.1.0 performs language detection entirely inside the user's browser.
 
 The extension does not transmit webpage text, browsing history, personal dictionaries, site rules, diagnostic counters or font settings to any server. It contains no analytics, advertising, telemetry or remotely hosted executable code.
 

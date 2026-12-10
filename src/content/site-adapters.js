@@ -64,6 +64,30 @@
       commentSelectors: []
     }),
     Object.freeze({
+      id: "x",
+      names: ["x.com", "twitter.com", "mobile.x.com", "mobile.twitter.com"],
+      mutationDelayMs: 260,
+      characterDebounceMs: 280,
+      titleSelectors: [],
+      commentSelectors: ['[data-testid="tweetText"]']
+    }),
+    Object.freeze({
+      id: "github",
+      names: ["github.com"],
+      mutationDelayMs: 180,
+      characterDebounceMs: 240,
+      titleSelectors: ["h1", ".js-issue-title", ".markdown-title"],
+      commentSelectors: [".comment-body", ".markdown-body"]
+    }),
+    Object.freeze({
+      id: "pixiv",
+      suffixes: ["pixiv.net"],
+      mutationDelayMs: 220,
+      characterDebounceMs: 240,
+      titleSelectors: ["h1"],
+      commentSelectors: []
+    }),
+    Object.freeze({
       id: "wikipedia",
       suffixes: ["wikipedia.org", "wikimedia.org"],
       mutationDelayMs: 110,

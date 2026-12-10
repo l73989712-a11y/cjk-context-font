@@ -11,6 +11,10 @@ test("resolves known sites and generic fallback", () => {
   assert.equal(Adapters.resolve("gemini.google.com").id, "gemini");
   assert.equal(Adapters.resolve("claude.ai").id, "claude");
   assert.equal(Adapters.resolve("chat.deepseek.com").id, "deepseek");
+  assert.equal(Adapters.resolve("x.com").id, "x");
+  assert.equal(Adapters.resolve("twitter.com").id, "x");
+  assert.equal(Adapters.resolve("github.com").id, "github");
+  assert.equal(Adapters.resolve("www.pixiv.net").id, "pixiv");
   assert.equal(Adapters.resolve("example.org").id, "generic");
 });
 test("AI chat adapters use streaming-safe debounce and comment roles", () => {

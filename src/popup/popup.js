@@ -79,6 +79,20 @@ async function refreshDiagnostics() {
   if (response?.ok) renderDiagnostics(response.diagnostics);
 }
 
+let refreshTimer = null;
+function scheduleSiteInfoRefresh() {
+  if (refreshTimer !== null) clearTimeout(refreshTimer);
+  refreshTimer = setTimeout(async () => {
+    refreshTimer = null;
+    const response = await sendToPage({ type: "CJKCF_GET_SITE_INFO" });
+    if (response?.ok) {
+      renderLanguageSummary(response.languageCounts);
+      document.getElementById("ruleCount").textContent = `此站有 ${response.ruleCount ?? 0} 条元素规则，${response.dictionaryCount ?? 0} 条可用词典项。`;
+    }
+    await refreshDiagnostics();
+  }, 420);
+}
+
 async function saveSiteConfig() {
   if (!currentHost) return;
   siteConfigs[currentHost] = {
@@ -86,6 +100,49 @@ async function saveSiteConfig() {
     defaultLanguage: siteLanguage.value
   };
   await chrome.storage.local.set({ siteConfigs });
+  scheduleSiteInfoRefresh();
+}
+
+function normalizeQuickTerm(value) {
+  return String(value ?? "").normalize("NFKC").replace(/\s+/gu, " ").trim();
+}
+
+async function addQuickDictionary() {
+  const termInput = document.getElementById("quickDictTerm");
+  const statusEl = document.getElementById("quickDictStatus");
+  const term = normalizeQuickTerm(termInput?.value);
+  if (!term || term.length > 160) {
+    if (statusEl) {
+      statusEl.hidden = false;
+      statusEl.textContent = "请输入 1–160 个字符的词语或标题。";
+    }
+    return;
+  }
+  const language = document.getElementById("quickDictLanguage")?.value || "ja";
+  const scope = document.getElementById("quickDictScope")?.value === "global" ? "global" : "site";
+  const host = scope === "site" ? currentHost : "";
+  const stored = await chrome.storage.local.get({ dictionaryEntries: [] });
+  const existing = Array.isArray(stored.dictionaryEntries) ? stored.dictionaryEntries : [];
+  const next = existing.filter(item => !(
+    normalizeQuickTerm(item?.term) === term &&
+    String(item?.host ?? "").toLowerCase() === host &&
+    (item?.matchMode === "contains" ? "contains" : "exact") === "exact"
+  ));
+  next.push({
+    id: typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : `q-${Date.now()}`,
+    term,
+    language,
+    matchMode: "exact",
+    host,
+    createdAt: Date.now()
+  });
+  await chrome.storage.local.set({ dictionaryEntries: next });
+  if (termInput) termInput.value = "";
+  if (statusEl) {
+    statusEl.hidden = false;
+    statusEl.textContent = `已加入${scope === "site" ? "本站" : "全局"}词典，正在重新应用。`;
+  }
+  scheduleSiteInfoRefresh();
 }
 
 async function initialize() {
@@ -95,7 +152,15 @@ async function initialize() {
 
   const tab = await activeTab();
   activeTabId = tab?.id ?? null;
-  const response = await sendToPage({ type: "CJKCF_GET_SITE_INFO" });
+  let response = await sendToPage({ type: "CJKCF_GET_SITE_INFO" });
+  if (!response?.ok) {
+    const normalTabs = await chrome.tabs.query({ active: true, windowType: "normal" });
+    const fallbackTab = normalTabs.find(item => item?.id != null && item.id !== activeTabId);
+    if (fallbackTab) {
+      activeTabId = fallbackTab.id;
+      response = await sendToPage({ type: "CJKCF_GET_SITE_INFO" });
+    }
+  }
 
   if (!response?.ok) {
     document.getElementById("unsupported").hidden = false;
@@ -121,6 +186,7 @@ async function initialize() {
 
 enabled.addEventListener("change", async () => {
   await chrome.storage.sync.set({ enabled: enabled.checked });
+  scheduleSiteInfoRefresh();
 });
 
 siteEnabled.addEventListener("change", saveSiteConfig);
@@ -166,4 +232,14 @@ document.getElementById("copyDiagnostics").addEventListener("click", async () =>
 document.getElementById("resetDiagnostics").addEventListener("click", async () => {
   await sendToPage({ type: "CJKCF_RESET_DIAGNOSTICS" });
   await refreshDiagnostics();
+});
+
+document.getElementById("quickDictAdd")?.addEventListener("click", () => {
+  void addQuickDictionary();
+});
+document.getElementById("quickDictTerm")?.addEventListener("keydown", event => {
+  if (event.key === "Enter") {
+    event.preventDefault();
+    void addQuickDictionary();
+  }
 });

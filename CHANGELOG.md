@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.1.0
+
+- 设置页新增 4 套跨平台一键字体预设（Windows 推荐、Noto/思源黑体、macOS 推荐、衬线阅读）及基于本地 Canvas 基线测量的实时已安装字体命中提示。
+- 设置页新增个人词典与站点规则即时筛选、回车快捷添加以及跨标签页 `chrome.storage.onChanged` 实时同步。
+- 扩展弹窗新增折叠式“快速添加词典”面板与开关切换后的语言统计实时刷新；修复独立弹窗窗口下无法定位当前网页标签页的问题。
+- 新增 X/Twitter（`x.com` / `twitter.com`）、GitHub（`github.com`）与 Pixiv（`pixiv.net`）站点适配器。
+- 加固设置页站点规则导入：统一接入 2 MB 体积限制与严格数据清洗（`parseRulesImport` + `mergeLocalData`）。
+- 强化本地 E2E 测试基础设施（规避 Chromium `ERR_UNSAFE_PORT` 临时端口冲突），新增 `v11_ui_features.py` 端到端回归测试。
+
 ## 1.0.0
 
 - 减少动态文本识别结果不变时重复写入网页属性，保留语言变化与关闭恢复路径。
