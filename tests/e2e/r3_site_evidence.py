@@ -80,7 +80,7 @@ def diagnostics(worker, kind="CJKCF_GET_DIAGNOSTICS"):
           const tabs = await chrome.tabs.query({});
           if (tabs.length !== 1) return {status:'UNKNOWN',error:'isolated context is not single-tab'};
           return await Promise.race([
-            chrome.tabs.sendMessage(tabs[0].id,{type:kind}).catch(e=>({status:'UNKNOWN',error:String(e)})),
+            chrome.tabs.sendMessage(tabs[0].id,{type:kind},{frameId:0}).catch(e=>({status:'UNKNOWN',error:String(e)})),
             new Promise(resolve=>setTimeout(()=>resolve({status:'UNKNOWN',error:'message timeout'}),3500))
           ]);
         }""", kind)
