@@ -288,6 +288,24 @@ enabled.addEventListener("change", async () => {
 siteEnabled.addEventListener("change", saveSiteConfig);
 siteLanguage.addEventListener("change", saveSiteConfig);
 
+// The popup can stay open while the site shortcut or the options page writes,
+// so mirror those writes instead of leaving stale toggles on screen.
+chrome.storage.onChanged?.addListener((changes, areaName) => {
+  if (areaName === "sync" && changes.enabled) {
+    enabled.checked = changes.enabled.newValue !== false;
+    const panel = document.getElementById("sitePanel");
+    if (panel) panel.hidden = !enabled.checked || !currentHost;
+    if (enabled.checked) scheduleSiteInfoRefresh();
+    return;
+  }
+  if (areaName !== "local" || !changes.siteConfigs || !currentHost) return;
+  const next = changes.siteConfigs.newValue?.[currentHost];
+  if (!next) return;
+  siteConfigs = { ...(changes.siteConfigs.newValue ?? {}) };
+  siteEnabled.checked = next.enabled !== false;
+  siteLanguage.value = typeof next.defaultLanguage === "string" ? next.defaultLanguage : "auto";
+});
+
 document.getElementById("rescan").addEventListener("click", async () => {
   await sendToPage({ type: "CJKCF_RESCAN" });
   window.close();

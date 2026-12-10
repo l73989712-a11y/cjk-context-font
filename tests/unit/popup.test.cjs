@@ -41,6 +41,7 @@ function createPopupHarness(openOptionsPage = () => Promise.resolve(), siteInfo 
   const localStore = { siteConfigs: {}, dictionaryEntries: [] };
   const syncStore = { enabled: true, ...(options.syncSettings ?? {}) };
   const calls = { openOptionsPage: 0, close: 0, localSets: [], messages: [] };
+  const changeListeners = [];
 
   const context = {
     Intl,
@@ -67,6 +68,9 @@ function createPopupHarness(openOptionsPage = () => Promise.resolve(), siteInfo 
         local: {
           get: async defaults => ({ ...defaults, ...localStore }),
           set: async patch => { Object.assign(localStore, patch); calls.localSets.push(patch); }
+        },
+        onChanged: {
+          addListener: listener => { changeListeners.push(listener); }
         }
       },
       tabs: {
@@ -87,7 +91,16 @@ function createPopupHarness(openOptionsPage = () => Promise.resolve(), siteInfo 
   vm.createContext(context);
   vm.runInContext(coreSource, context, { filename: "core.js" });
   vm.runInContext(popupSource, context, { filename: "popup.js" });
-  return { calls, elements, getElement, localStore, syncStore };
+  return {
+    calls,
+    elements,
+    getElement,
+    localStore,
+    syncStore,
+    emitChange: (changes, areaName = "local") => {
+      for (const listener of changeListeners) listener(changes, areaName);
+    }
+  };
 }
 
 test("opening Options closes the popup after the request succeeds", async () => {
@@ -209,6 +222,41 @@ test("popup quick dictionary normalizes, deduplicates, and rejects empty terms",
   await new Promise(resolve => setTimeout(resolve, 10));
   assert.equal(localStore.dictionaryEntries.length, 1);
   assert.equal(localStore.dictionaryEntries[0].language, "zh-Hant");
+});
+
+test("popup mirrors a site toggle written by the shortcut while it stays open", async () => {
+  const { getElement, emitChange } = createPopupHarness(() => Promise.resolve(), {
+    ok: true,
+    host: "example.com",
+    ruleCount: 0,
+    dictionaryCount: 0,
+    languageCounts: { ja: 1, "zh-Hans": 0, "zh-Hant": 0, ko: 0 }
+  });
+  await new Promise(resolve => setTimeout(resolve, 20));
+  assert.equal(getElement("siteEnabled").checked, true);
+
+  emitChange({
+    siteConfigs: {
+      oldValue: { "example.com": { enabled: true, defaultLanguage: "auto" } },
+      newValue: { "example.com": { enabled: false, defaultLanguage: "ja" } }
+    }
+  });
+  assert.equal(getElement("siteEnabled").checked, false);
+  assert.equal(getElement("siteLanguage").value, "ja");
+});
+
+test("popup follows a global enable change from another surface", async () => {
+  const { getElement, emitChange } = createPopupHarness(() => Promise.resolve(), {
+    ok: true,
+    host: "example.com",
+    ruleCount: 0,
+    dictionaryCount: 0,
+    languageCounts: { ja: 0, "zh-Hans": 0, "zh-Hant": 0, ko: 0 }
+  });
+  await new Promise(resolve => setTimeout(resolve, 20));
+  emitChange({ enabled: { oldValue: true, newValue: false } }, "sync");
+  assert.equal(getElement("enabled").checked, false);
+  assert.equal(getElement("sitePanel").hidden, true);
 });
 
 test("popup delegates quick dictionary writes to the validated service-worker path", async () => {

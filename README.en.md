@@ -1,4 +1,4 @@
-# CJK Context Font 1.3.1
+# CJK Context Font 1.3.2
 
 [中文说明](README.md)
 
