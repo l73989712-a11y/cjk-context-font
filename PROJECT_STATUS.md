@@ -1,6 +1,6 @@
 # Project status
 
-Updated 2026-12-11. `main` is synchronized at v1.7.0 (`git log` is authoritative).
+Updated 2026-12-11. `main` is synchronized at v1.8.0 (`git log` is authoritative).
 
 ## Development: cross-origin frame site controls
 
@@ -8,6 +8,10 @@ On `codex/iframe-site-controls`, a frame obtains its actual top-level hostname t
 
 ## Working baseline
 
+- **v1.8.0** (Traditional lone-`の` guard + unsaved-tab protection + import counts):
+  - **Traditional Chinese decorative `の` guard**: `core.js` now handles lone decorative `の` in Traditional Chinese (`台灣旅行の心得`, `瀏覽器の教學指南`) via `lone-kana-traditional-han`, adds `灣` to `TRADITIONAL_HINTS`, and guards both SC/TC lone-kana branches against Japanese kokuji/Shinjitai and conflicting phrase dominance.
+  - **Options UX safety**: `beforeunload` warning when sync settings have unsaved changes, plus explicit imported counts for rules, dictionary entries, and site configs on both `importRules` and `importBackup`.
+  - Verified: 65/65 unit tests, `v11_ui_features.py` 18/18, `manual_corrections.py` 17/17, `r4_chrome_ui_smoke.py` (real Chrome Stable) PASS.
 - **v1.7.0** (toolbar status badge + Playground quick-fix + TW/HK Traditional phrases):
   - **Zero-permission toolbar badge**: `background.js` + top-frame `content.js` (`CJKCF_UPDATE_BADGE` via `sender.tab.id`) shows muted `OFF` when globally disabled, amber `暂停` when paused on the active site, and clears when active.
   - **Playground quick-add-to-dictionary**: `#playgroundAddToDictionary` in `options.html` lets users turn any tested phrase into a personal dictionary entry in one click and re-runs classification immediately.
@@ -50,7 +54,7 @@ On `codex/iframe-site-controls`, a frame obtains its actual top-level hostname t
   - Deleting site rules only clears manual marks produced by those rules, not unrelated temporary marks.
 - **v1.3.0** baseline: inspect toast, `Alt+Shift+C` site toggle, expanded Simplified-only (+65) and Traditional-only (`錄歷戶檔`) hints, 76 Japanese Shinjitai hints, cross-platform font presets, inline dictionary editing, counts/dirty badge, filters, live storage sync, sanitized rule imports, popup language summary & quick dictionary, 11 site adapters.
 - Local ready-to-load unpacked extension directory: `D:\My_Project_WithAI\CJK\cjk-context-font-r6-performance\dist\chromium`.
-- Formal archives in `dist/`: `cjk-context-font-1.7.0-chromium.zip` and `cjk-context-font-1.7.0-source.zip`.
+- Formal archives in `dist/`: `cjk-context-font-1.8.0-chromium.zip` and `cjk-context-font-1.8.0-source.zip`.
 
 ## Completed verification (2026-12-11, v1.3.3)
 

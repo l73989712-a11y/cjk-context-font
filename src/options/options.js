@@ -112,10 +112,18 @@ function updateCountBadge(id, count) {
   if (badge) badge.textContent = String(count);
 }
 
+let hasUnsavedChanges = false;
 function setDirty(isDirty) {
+  hasUnsavedChanges = Boolean(isDirty);
   const badge = document.getElementById("dirtyBadge");
-  if (badge) badge.hidden = !isDirty;
+  if (badge) badge.hidden = !hasUnsavedChanges;
 }
+
+window.addEventListener("beforeunload", event => {
+  if (!hasUnsavedChanges) return;
+  event.preventDefault();
+  event.returnValue = "";
+});
 
 function renderRules() {
   const container = document.getElementById("rulesList");
@@ -550,7 +558,8 @@ async function importRules(file) {
     renderDictionary();
     renderRules();
     renderSiteConfigs();
-    setStatus("已导入并合并站点规则。");
+    const configCount = Object.keys(imported.siteConfigs ?? {}).length;
+    setStatus(`已导入并合并：${imported.siteRules.length} 条规则、${imported.dictionaryEntries.length} 条词典、${configCount} 条站点偏好。`);
   } catch (error) {
     setStatus(`导入失败：${error.message}`);
   }
@@ -590,7 +599,9 @@ async function importBackup(file) {
       chrome.storage.local.set(nextLocal)
     ]);
     await restore();
-    setStatus(`已恢复备份${parsed.metadata.extensionVersion ? `（来自 v${parsed.metadata.extensionVersion}）` : ""}。`);
+    const ld = parsed.localData;
+    const cfgCount = Object.keys(ld.siteConfigs ?? {}).length;
+    setStatus(`已恢复备份${parsed.metadata.extensionVersion ? `（v${parsed.metadata.extensionVersion}）` : ""}：${ld.siteRules.length} 条规则、${ld.dictionaryEntries.length} 条词典、${cfgCount} 条站点偏好。`);
   } catch (error) {
     setStatus(`导入失败：${error.message}`);
   }

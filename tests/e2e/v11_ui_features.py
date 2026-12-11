@@ -137,10 +137,13 @@ def main() -> int:
                     opts.locator("#importFile").set_input_files(str(import_file))
                     opts.wait_for_timeout(400)
                     rules_text = opts.locator("#rulesList").inner_text()
+                    status_text = opts.locator("#status").inner_text()
                     checks["sanitizedImportKeptValidOnly"] = (
                         ".valid-rule" in rules_text
                         and ".bad-rule" not in rules_text
                         and opts.locator("#rulesList .rule-item").count() == 1
+                        and "1 条规则" in status_text
+                        and "1 条词典" in status_text
                     )
 
                     # Test live storage sync into open Options tab + rules filter

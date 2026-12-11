@@ -59,7 +59,7 @@
     [..."这来时会发后里为国学门见说话车东书长万与云电风体边变画听开关问间爱马鱼鸟龙台广汉语无乐气艺叶号实义点当从众优华应进还过达两几区岁归岛织读写买卖让许认总经线级现条办产传专严际观证张陈刘杨赵孙钟吴罗郑龟齐场响样报团设计资讯软图频录转译选择导载库环验权账码编辑删欢谢请题页标签历记评论赞赏币铁银钱药疗术词规则备习练试错误补统结络务户览夹"]
   );
   const TRADITIONAL_HINTS = new Set(
-    [..."這來時會發後裡為國學門見說話車東書長萬與雲電風體邊變畫聽開關問間愛馬魚鳥龍臺廣漢語無樂氣藝葉號實義點當從眾優華應進還過達兩幾區歲歸島織讀寫買賣讓許認總經線級現條辦產傳專嚴際觀證張陳劉楊趙孫鐘吳羅鄭龜齊錄歷戶檔"]
+    [..."這來時會發後裡為國學門見說話車東書長萬與雲電風體邊變畫聽開關問間愛馬魚鳥龍臺廣漢語無樂氣藝葉號實義點當從眾優華應進還過達兩幾區歲歸島織讀寫買賣讓許認總經線級現條辦產傳專嚴際觀證張陳劉楊趙孫鐘吳羅鄭龜齊錄歷戶檔灣"]
   );
   const JAPANESE_HAN_HINTS = new Set(
     [..."働畑峠辻榊込咲匂塚栃阪枠凪雫匁俣俤躾噺凧凩硲粂麿榎栞"]
@@ -478,25 +478,50 @@
       // reliable signal that the kana is decorative rather than lexical.
       const loneKanaInSimplifiedChinese =
         stats.japaneseMarks === 0 &&
+        stats.japaneseHanHints === 0 &&
+        stats.japaneseShinjitaiHints === 0 &&
         stats.kana <= 2 &&
         stats.han >= 4 &&
         stats.hanDensity >= 0.6 &&
         stats.simplifiedHints >= 1 &&
-        stats.simplifiedHints > stats.traditionalHints;
+        stats.simplifiedHints > stats.traditionalHints &&
+        chinese.hant <= chinese.hans;
 
-      if (clearlyChineseSentence || loneKanaInSimplifiedChinese) {
-        const language = loneKanaInSimplifiedChinese ? "zh-Hans" : chineseLanguage;
+      // Taiwan/HK internet writing also drops a lone decorative 「の」 into
+      // Traditional Chinese (e.g. 「台灣旅行の心得」). Require a strong Traditional
+      // phrase and zero Japanese-only characters so real Japanese stays Japanese.
+      const loneKanaInTraditionalChinese =
+        !loneKanaInSimplifiedChinese &&
+        stats.japaneseMarks === 0 &&
+        stats.japaneseHanHints === 0 &&
+        stats.japaneseShinjitaiHints === 0 &&
+        stats.kana === 1 &&
+        trimmed.includes("の") &&
+        stats.han >= 4 &&
+        stats.hanDensity >= 0.7 &&
+        chinese.hant >= 2.2 &&
+        chinese.hant > chinese.hans;
+
+      if (clearlyChineseSentence || loneKanaInSimplifiedChinese || loneKanaInTraditionalChinese) {
+        const language = loneKanaInSimplifiedChinese
+          ? "zh-Hans"
+          : loneKanaInTraditionalChinese
+            ? "zh-Hant"
+            : chineseLanguage;
         return {
           language,
           confidence: Math.min(0.94, 0.78 + chineseScore * 0.025),
-          reason: loneKanaInSimplifiedChinese && !clearlyChineseSentence
+          reason: !clearlyChineseSentence && loneKanaInSimplifiedChinese
             ? "lone-kana-simplified-han"
-            : "mixed-script-chinese-context",
+            : !clearlyChineseSentence && loneKanaInTraditionalChinese
+              ? "lone-kana-traditional-han"
+              : "mixed-script-chinese-context",
           evidence: [
             `kana:${stats.kana}`,
             `kana-density:${stats.kanaDensity}`,
             ...(decorationStats !== stats ? ["decorative-kaomoji-discount", `lexical-kana-density:${decorationStats.kanaDensity}`] : []),
             ...(loneKanaInSimplifiedChinese ? [`simplified-hints:${stats.simplifiedHints}`] : []),
+            ...(loneKanaInTraditionalChinese ? ["lone-no-traditional"] : []),
             language === "zh-Hans" ? "simplified-phrases" : "traditional-phrases"
           ],
           scriptStats: stats,

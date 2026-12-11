@@ -171,6 +171,17 @@ test("台湾/香港高频繁体网络词可准确识别为繁体中文", () => {
   }
 });
 
+test("繁体中文里装饰性的单独「の」不误判为日文，真实日文仍判为日文", () => {
+  for (const term of ["台灣旅行の心得", "瀏覽器の教學指南"]) {
+    const res = Core.classifyText(term, { ...base, recognitionMode: "balanced", acgTitleHeuristics: true });
+    assert.equal(res?.language, "zh-Hant", term);
+  }
+  for (const jp of ["日本語の勉強", "東京駅の風景", "君の名は。"]) {
+    const res = Core.classifyText(jp, { ...base, recognitionMode: "balanced", acgTitleHeuristics: true });
+    assert.equal(res?.language, "ja", jp);
+  }
+});
+
 test("字体栈解析只保留真实字体名", () => {
   assert.deepEqual(
     Core.parseFontFamilies('"Noto Sans JP", \'Yu Gothic\', sans-serif'),
