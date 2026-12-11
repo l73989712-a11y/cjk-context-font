@@ -2,6 +2,10 @@
 
 Updated 2026-12-11. `main` is synchronized at v1.3.3 (`git log` is authoritative).
 
+## Development: cross-origin frame site controls
+
+On `codex/iframe-site-controls`, a frame obtains its actual top-level hostname through the extension service worker and the top-frame content script. The global switch, top-site switch and frame-host switch must all permit processing. Frames remain inactive and retry with backoff if the top host cannot be identified; the frame's own dictionary, rules and default language still use its own host. `tests/e2e/iframe_site_controls.py` covers two loopback hostnames, site/global toggles, reload and an unrelated tab. These changes are development work; see Git history and CI for their integration status.
+
 ## Working baseline
 
 - **v1.3.3** (coverage + classification):
@@ -40,7 +44,7 @@ Updated 2026-12-11. `main` is synchronized at v1.3.3 (`git log` is authoritative
 
 - `test:r1:public` / `test:r2:public` remain manual opt-in; Niconico still serves a reduced page from this network.
 - The 3000-paragraph page still shows a one-off 50–90 ms gap above the extension-off baseline; it comes from applying classes to thousands of nodes at once, not from classification, and has no fix in this release.
-- Subframes read their own host's site config, so a per-site toggle set on the top page does not change `enabled` inside a third-party iframe (global settings still apply there).
+- Frames whose top-level page cannot run the extension cannot establish the top host and stay inactive; the extension retries with backoff.
 - Site adapters beyond Bilibili/Niconico were not re-sampled this round.
 
 ## Multi-agent handoff notes

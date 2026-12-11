@@ -258,6 +258,18 @@ function validateDictionaryEntry(rawEntry, sender) {
 }
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (message?.type === "CJKCF_GET_TOP_HOST") {
+    if (sender.id !== chrome.runtime.id || sender.tab?.id == null || sender.frameId === 0) {
+      sendResponse({ ok: false });
+      return false;
+    }
+    // Ask the extension in the actual top frame, not the embedded page or its
+    // referrer. This also works without granting the sensitive tabs permission.
+    chrome.tabs.sendMessage(sender.tab.id, { type: "CJKCF_IDENTIFY_TOP_HOST" }, { frameId: 0 })
+      .then(response => sendResponse(response?.ok ? response : { ok: false }))
+      .catch(() => sendResponse({ ok: false }));
+    return true;
+  }
   if (message?.type === "CJKCF_SAVE_DICTIONARY_ENTRY") {
     const entry = validateDictionaryEntry(message.entry, sender);
     if (!entry) {

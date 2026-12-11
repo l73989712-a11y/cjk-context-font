@@ -35,6 +35,7 @@ jobs:
       - run: npm run build
       - run: npm run test:e2e
       - run: xvfb-run -a npm run test:extension
+      - run: xvfb-run -a python tests/e2e/iframe_site_controls.py --output evidence/iframe-site-controls.json
       - run: npm run benchmark
       - run: npm run release:check
       - run: npm run test:package

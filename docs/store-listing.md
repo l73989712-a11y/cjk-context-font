@@ -14,7 +14,7 @@ All classification and configuration processing is local. The extension has no t
 
 ## Permission rationale
 
-`storage` saves settings and dictionaries. `contextMenus` provides optional right-click actions. HTTP/HTTPS content scripts apply the local font selection on eligible pages; `all_frames` remains disabled.
+`storage` saves settings and dictionaries. `contextMenus` provides optional right-click actions. HTTP/HTTPS content scripts apply local font selection in eligible top-level pages and embedded frames.
 
 ## Known limitations
 

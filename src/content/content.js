@@ -35,6 +35,9 @@
   let siteRules = [];
   let dictionaryEntries = [];
   let siteConfig = { enabled: true, defaultLanguage: "auto" };
+  let topHost = IS_TOP_FRAME ? location.hostname.toLowerCase() : null;
+  let topSiteEnabled = IS_TOP_FRAME;
+  let topHostRetryDelay = 1000;
   let classificationRevision = 0;
   const adapter = SiteAdapters.resolve(location.hostname);
   let observer = null;
@@ -453,7 +456,7 @@
 
   function processTextNode(textNode) {
     diagnostics.increment("textNodesSeen");
-    if (cleaning || !settings.enabled || siteConfig.enabled === false || !textNode.isConnected) {
+    if (cleaning || !effectiveEnabled() || !textNode.isConnected) {
       diagnostics.increment("textNodesInactive");
       return;
     }
@@ -622,7 +625,7 @@
   function scanRoot(root, job, sliceDeadline) {
     const scanStarted = performance.now();
     try {
-      if (cleaning || !settings.enabled || siteConfig.enabled === false || !root) return null;
+      if (cleaning || !effectiveEnabled() || !root) return null;
       if (root.nodeType === Node.ELEMENT_NODE && !root.isConnected) return null;
       if (root.nodeType === Node.TEXT_NODE && !root.isConnected) return null;
       if (root instanceof ShadowRoot && !root.host?.isConnected) return null;
@@ -911,7 +914,7 @@
 
     if (!observer) {
       observer = new MutationObserver(records => {
-        if (cleaning || !settings.enabled || !settings.observeDynamic || siteConfig.enabled === false) return;
+        if (cleaning || !effectiveEnabled() || !settings.observeDynamic) return;
         diagnostics.increment("mutationCallbacks");
         diagnostics.increment("mutationRecords", records.length);
 
@@ -1078,10 +1081,11 @@
       defaultLanguage: "auto",
       ...(siteConfigs?.[host] ?? {})
     };
+    topSiteEnabled = IS_TOP_FRAME || Boolean(topHost && siteConfigs?.[topHost]?.enabled !== false);
   }
 
   function effectiveEnabled() {
-    return settings.enabled && siteConfig.enabled !== false;
+    return settings.enabled && siteConfig.enabled !== false && topSiteEnabled;
   }
 
   let reloadTask = null;
@@ -1598,6 +1602,11 @@
   }, true);
 
   chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+    if (message?.type === "CJKCF_IDENTIFY_TOP_HOST") {
+      if (!IS_TOP_FRAME) return false;
+      sendResponse({ ok: true, host: currentHost() });
+      return false;
+    }
     if (message?.type === "CJKCF_CONTEXT_COMMAND") {
       Promise.resolve().then(async () => {
         if (message.action === "apply") {
@@ -1681,6 +1690,9 @@
       const before = configChange.oldValue?.[host] ?? null;
       const after = configChange.newValue?.[host] ?? null;
       if (JSON.stringify(before) !== JSON.stringify(after)) return true;
+      if (!IS_TOP_FRAME && topHost && topHost !== host &&
+          (configChange.oldValue?.[topHost]?.enabled !== false) !==
+          (configChange.newValue?.[topHost]?.enabled !== false)) return true;
     }
     const rulesChange = changes.siteRules;
     if (rulesChange) {
@@ -1723,6 +1735,20 @@
 
 
   async function start() {
+    if (!IS_TOP_FRAME && !topHost) {
+      // The parent content script may start after this frame. Keep the frame
+      // inactive until the extension can establish its real top-level host.
+      try {
+        const response = await chrome.runtime.sendMessage({ type: "CJKCF_GET_TOP_HOST" });
+        if (response?.ok && typeof response.host === "string" && response.host) topHost = response.host;
+      } catch { /* retry when the parent or service worker becomes available */ }
+      if (!topHost) {
+        const delay = topHostRetryDelay;
+        topHostRetryDelay = Math.min(topHostRetryDelay * 2, 30000);
+        window.setTimeout(() => void start().catch(error => diagnostics.noteError(error)), delay);
+        return;
+      }
+    }
     await Promise.all([loadSettings(), loadLocalState()]);
     setCssVariables();
     document.documentElement.dataset.cjkcfEnabled = effectiveEnabled() ? "true" : "false";

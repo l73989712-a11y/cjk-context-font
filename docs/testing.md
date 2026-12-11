@@ -17,6 +17,7 @@ Additional real-browser suites (local Windows runs, isolated temporary profiles)
 - `tests/e2e/conversation_soak.py --chromium <chrome.exe> --output <dir> --seconds 120`: synthetic streaming AI-conversation soak (queue drops, heap, actual fonts).
 - `tests/e2e/r8_live_sample_probe.py --chromium <chrome.exe> --output <dir> [--preset bilibili-search|bilibili-video|niconico-search|youtube-search|nhk-news|cookpad-search|zenn|naver] [--scroll N]`: bounded live-site sample recording per-language counts, reason histogram, a pure-Han sample pool, minority-language samples and a screenshot; `--scroll` wheel-scrolls lazy comment feeds before collecting. Blocked pages or endless mutations report `SKIP` instead of failing.
 - `tests/e2e/r8_iframe_fonts.py --chromium <chrome.exe> --output <dir>`: fixture with a Chinese parent page embedding a frame that mixes Japanese, Chinese and Korean comments; asserts classes, `Noto Sans JP` on the frame's Japanese text and unchanged top-frame state.
+- `tests/e2e/iframe_site_controls.py --chromium <chrome.exe> --output <file>`: disposable profile and two loopback hostnames; verifies parent-site, frame-site and global controls, reload and a separate top-level page.
 - `tests/e2e/r6_large_page_benchmark.py --chromium <chrome.exe> --output <dir>`: on/off large-page timing probe (see [performance](performance.md)).
 - `tests/e2e/r4_chrome_ui_smoke.py --output <dir>`: Google Chrome Stable supported Developer-mode "Load unpacked" flow with actual platform-font verification.
 
