@@ -8,6 +8,7 @@ from r1_harness import EXTENSION, serve_directory, write_json
 def main():
     parser=argparse.ArgumentParser()
     parser.add_argument('--chromium',help='Chromium executable; defaults to Playwright Chromium')
+    parser.add_argument('--ci-no-sandbox',action='store_true',help='Only for isolated CI runners without user namespaces')
     parser.add_argument('--output',type=Path,required=True)
     args=parser.parse_args()
     result={'status':'FAIL','checks':{}}
@@ -18,7 +19,7 @@ def main():
             (fixtures/'parent.html').write_text('<meta charset="utf-8"><p id="top">日本語の動画を見ます</p><iframe id="child"></iframe>',encoding='utf-8')
             (fixtures/'child.html').write_text('<meta charset="utf-8"><p id="childtext">日本語のコメントです</p>',encoding='utf-8')
             with serve_directory(fixtures) as base, sync_playwright() as pw:
-                ctx=pw.chromium.launch_persistent_context(str(root/'profile'),executable_path=args.chromium or pw.chromium.executable_path,headless=False,chromium_sandbox=True,
+                ctx=pw.chromium.launch_persistent_context(str(root/'profile'),executable_path=args.chromium or pw.chromium.executable_path,headless=False,chromium_sandbox=not args.ci_no_sandbox,
                     args=[f'--disable-extensions-except={EXTENSION}',f'--load-extension={EXTENSION}'])
                 try:
                     page=ctx.pages[0] if ctx.pages else ctx.new_page()
@@ -53,8 +54,17 @@ def main():
                     checks['bothReenabled']=wait(True,True) and child.locator('#childtext[data-cjkcf-applied="1"]').count()==1
                     worker.evaluate('()=>chrome.storage.sync.set({enabled:false})')
                     checks['globalDisable']=wait(False,False) and child.locator('[data-cjkcf-applied]').count()==0
+                    worker.evaluate('()=>chrome.storage.sync.set({enabled:true})')
+                    # A file:// top page has no content script by default. Its
+                    # HTTP iframe must not guess the top host and start styling.
+                    page.goto((fixtures/'parent.html').as_uri())
+                    page.locator('#child').evaluate('(e,url)=>e.src=url',base.replace('127.0.0.1','localhost')+'/child.html')
+                    child=page.frame_locator('#child')
+                    child.locator('#childtext').wait_for(timeout=15000)
+                    page.wait_for_timeout(4000)
+                    checks['unknownTopStaysInactive']=child.locator('[data-cjkcf-applied]').count()==0
                 finally:ctx.close()
-        result['status']='PASS' if len(checks)==7 and all(checks.values()) else 'FAIL'
+        result['status']='PASS' if len(checks)==8 and all(checks.values()) else 'FAIL'
     except Exception as exc:result['error']=repr(exc)
     args.output.parent.mkdir(parents=True,exist_ok=True)
     write_json(args.output,result)
