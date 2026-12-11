@@ -1,6 +1,6 @@
 # Project status
 
-Updated 2026-12-11. `main` is synchronized at v1.4.0 (`git log` is authoritative).
+Updated 2026-12-11. `main` is synchronized at v1.5.0 (`git log` is authoritative).
 
 ## Development: cross-origin frame site controls
 
@@ -8,6 +8,11 @@ On `codex/iframe-site-controls`, a frame obtains its actual top-level hostname t
 
 ## Working baseline
 
+- **v1.5.0** (popup clear-manual UX + dictionary copy + 4 new site adapters):
+  - **Popup clear-all manual marks**: `CJKCF_GET_SITE_INFO` reports `manualCount`; popup reveals a contextual「清除本页临时标记 (N)」button only when temporary marks exist on the page, invoking `CJKCF_CLEAR_ALL_MANUAL` cleanly.
+  - **Dictionary plain-text copy**: one-click「复制词表」in `options.html` (respects active filter) to pair with v1.4.0 bulk line import.
+  - **4 new site adapters** (15 total): Reddit (`reddit.com`), Zhihu (`zhihu.com`), JP tech/writing (`zenn.dev`, `qiita.com`, `note.com`), and NAVER (`naver.com`).
+  - Verified: 63/63 unit tests, `manual_corrections.py` 17/17, `v11_ui_features.py` 15/15, `r4_chrome_ui_smoke.py` (real Chrome Stable) PASS.
 - **v1.4.0** (`<br>`-aware mixed-line safety + bulk dictionary UX):
   - **`<br>`-aware mixed-line conflict guard**: `classifySafeDomContainer` now treats `<br>` elements as logical line breaks before checking `hasConflictingStrongLines`, so `<p>JA<br>ZH</p>` stays unstyled and intact instead of forcing one wrong font, while same-language `<br>` blocks still get styled (`tests/e2e/mixed_line_regression.py` 10/10 PASS).
   - **Bulk personal dictionary import**: collapsible per-line batch import in `options.html` powered by pure `Config.parseBulkDictionaryLines` (NFKC normalization, deduplication, length/language sanitization, tested in unit + `v11_ui_features.py` 15/15 PASS).
@@ -35,7 +40,7 @@ On `codex/iframe-site-controls`, a frame obtains its actual top-level hostname t
   - Deleting site rules only clears manual marks produced by those rules, not unrelated temporary marks.
 - **v1.3.0** baseline: inspect toast, `Alt+Shift+C` site toggle, expanded Simplified-only (+65) and Traditional-only (`錄歷戶檔`) hints, 76 Japanese Shinjitai hints, cross-platform font presets, inline dictionary editing, counts/dirty badge, filters, live storage sync, sanitized rule imports, popup language summary & quick dictionary, 11 site adapters.
 - Local ready-to-load unpacked extension directory: `D:\My_Project_WithAI\CJK\cjk-context-font-r6-performance\dist\chromium`.
-- Formal archives in `dist/`: `cjk-context-font-1.4.0-chromium.zip` and `cjk-context-font-1.4.0-source.zip`.
+- Formal archives in `dist/`: `cjk-context-font-1.5.0-chromium.zip` and `cjk-context-font-1.5.0-source.zip`.
 
 ## Completed verification (2026-12-11, v1.3.3)
 

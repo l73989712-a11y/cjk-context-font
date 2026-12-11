@@ -301,3 +301,20 @@ test("popup surfaces service-worker dictionary rejections", async () => {
   await new Promise(resolve => setTimeout(resolve, 10));
   assert.match(getElement("quickDictStatus").textContent, /词典数据无效/);
 });
+
+test("popup shows clearManual button only when manual marks exist and clears on click", async () => {
+  const { getElement } = createPopupHarness(() => Promise.resolve(), {
+    ok: true,
+    host: "example.com",
+    ruleCount: 0,
+    dictionaryCount: 0,
+    manualCount: 2,
+    languageCounts: { ja: 2, "zh-Hans": 0, "zh-Hant": 0, ko: 0 }
+  });
+  await new Promise(resolve => setTimeout(resolve, 25));
+  const btn = getElement("clearManual");
+  assert.equal(btn.hidden, false);
+  assert.match(btn.textContent, /2/);
+  await btn.listeners.click();
+  assert.equal(btn.hidden, true);
+});

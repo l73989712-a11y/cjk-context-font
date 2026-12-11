@@ -88,6 +88,38 @@
       commentSelectors: []
     }),
     Object.freeze({
+      id: "reddit",
+      suffixes: ["reddit.com"],
+      mutationDelayMs: 240,
+      characterDebounceMs: 260,
+      titleSelectors: ["h1", '[slot="title"]'],
+      commentSelectors: ['[slot="comment"]', ".md"]
+    }),
+    Object.freeze({
+      id: "zhihu",
+      suffixes: ["zhihu.com"],
+      mutationDelayMs: 240,
+      characterDebounceMs: 260,
+      titleSelectors: ["h1", ".QuestionHeader-title", ".ContentItem-title"],
+      commentSelectors: [".RichText", ".CommentContent"]
+    }),
+    Object.freeze({
+      id: "jp-tech",
+      suffixes: ["zenn.dev", "qiita.com", "note.com"],
+      mutationDelayMs: 160,
+      characterDebounceMs: 220,
+      titleSelectors: ["h1"],
+      commentSelectors: [".znc", ".it-MdContent"]
+    }),
+    Object.freeze({
+      id: "naver",
+      suffixes: ["naver.com"],
+      mutationDelayMs: 220,
+      characterDebounceMs: 260,
+      titleSelectors: ["h1", ".media_end_head_headline"],
+      commentSelectors: [".u_cbox_contents"]
+    }),
+    Object.freeze({
       id: "wikipedia",
       suffixes: ["wikipedia.org", "wikimedia.org"],
       mutationDelayMs: 110,

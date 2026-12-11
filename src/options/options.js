@@ -526,6 +526,24 @@ async function clearLocalData() {
 
 document.getElementById("addDictionary").addEventListener("click", addDictionaryEntry);
 document.getElementById("addBulkDictionary")?.addEventListener("click", addBulkDictionaryEntries);
+document.getElementById("copyDictionaryTerms")?.addEventListener("click", async () => {
+  const query = String(document.getElementById("dictionaryFilter")?.value ?? "").trim().toLowerCase();
+  const list = localState.dictionaryEntries.filter(entry => {
+    if (!query) return true;
+    const langLabel = LANGUAGE_NAMES[entry.language] ?? entry.language;
+    return `${entry.term} ${entry.host || "所有网站"} ${langLabel}`.toLowerCase().includes(query);
+  });
+  if (list.length === 0) {
+    setStatus("当前没有可复制的词典项。");
+    return;
+  }
+  try {
+    await navigator.clipboard.writeText(list.map(entry => entry.term).join("\n"));
+    setStatus(`已复制 ${list.length} 条词典词条。`);
+  } catch (error) {
+    setStatus(`复制失败：${error.message}`);
+  }
+});
 for (const id of ["dictionaryTerm", "dictionaryHost"]) {
   document.getElementById(id).addEventListener("keydown", event => {
     if (event.key === "Enter") {

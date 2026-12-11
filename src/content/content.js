@@ -1679,6 +1679,7 @@
         siteConfig,
         ruleCount: siteRules.length,
         dictionaryCount: dictionaryEntries.length,
+        manualCount: document.querySelectorAll("[data-cjkcf-manual-language]").length,
         languageCounts
       });
       return false;

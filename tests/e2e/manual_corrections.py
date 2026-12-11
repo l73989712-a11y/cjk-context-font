@@ -102,11 +102,17 @@ def main():
                     page.wait_for_function("document.documentElement.dataset.cjkcfEnabled==='true'", timeout=8000)
                     page.locator('#manual[data-cjkcf-applied="1"]').wait_for(timeout=8000)
                     checks['toggleSiteOn'] = True
+                    command('#manual', 'apply', language='zh-Hans', persist=False)
+                    page.wait_for_timeout(400)
+                    cleared = worker.evaluate('''async()=>{const [tab]=await chrome.tabs.query({active:true,currentWindow:true});
+                      return chrome.tabs.sendMessage(tab.id,{type:'CJKCF_CLEAR_ALL_MANUAL'},{frameId:0});}''')
+                    page.wait_for_timeout(500)
+                    checks['clearAllManualWorks'] = bool(cleared and cleared.get('ok') and cleared.get('cleared', 0) >= 1 and page.locator('[data-cjkcf-manual-language]').count() == 0)
                 finally:
                     ctx.close()
     except Exception as e:
         result['error'] = repr(e)
-    result['status'] = 'PASS' if len(checks) == 16 and all(checks.values()) and not result.get('error') else 'FAIL'
+    result['status'] = 'PASS' if len(checks) == 17 and all(checks.values()) and not result.get('error') else 'FAIL'
     write_json(args.output / 'manual.json', result)
     print(json.dumps(result, ensure_ascii=True), flush=True)
     return 0 if result['status'] == 'PASS' else 1

@@ -81,6 +81,14 @@ async function renderFontWarning(languageCounts) {
     : `⚠ ${missing.join("、")}未检测到，正在回退系统字体；可在设置页更换。`;
 }
 
+function renderManualButton(count) {
+  const btn = document.getElementById("clearManual");
+  if (!btn) return;
+  const n = Number(count ?? 0);
+  btn.hidden = n <= 0;
+  btn.textContent = n > 0 ? `清除本页临时标记 (${formatNumber(n)})` : "清除本页临时标记";
+}
+
 function renderLanguageSummary(languageCounts) {
   const summary = document.getElementById("languageSummary");
   if (!summary || !languageCounts || typeof languageCounts !== "object") return;
@@ -135,6 +143,7 @@ function scheduleSiteInfoRefresh() {
     const response = await sendToPage({ type: "CJKCF_GET_SITE_INFO" });
     if (response?.ok) {
       renderLanguageSummary(response.languageCounts);
+      renderManualButton(response.manualCount);
       document.getElementById("ruleCount").textContent = `此站有 ${response.ruleCount ?? 0} 条元素规则，${response.dictionaryCount ?? 0} 条可用词典项。`;
     }
     await refreshDiagnostics();
@@ -275,6 +284,7 @@ async function initialize() {
   document.getElementById("sitePanel").hidden = false;
   document.getElementById("siteName").textContent = currentHost;
   renderLanguageSummary(response.languageCounts);
+  renderManualButton(response.manualCount);
   document.getElementById("ruleCount").textContent = `此站有 ${response.ruleCount ?? 0} 条元素规则，${response.dictionaryCount ?? 0} 条可用词典项。`;
   siteEnabled.checked = config.enabled !== false;
   siteLanguage.value = config.defaultLanguage ?? "auto";
@@ -310,6 +320,12 @@ chrome.storage.onChanged?.addListener((changes, areaName) => {
 document.getElementById("rescan").addEventListener("click", async () => {
   await sendToPage({ type: "CJKCF_RESCAN" });
   window.close();
+});
+
+document.getElementById("clearManual")?.addEventListener("click", async () => {
+  await sendToPage({ type: "CJKCF_CLEAR_ALL_MANUAL" });
+  renderManualButton(0);
+  scheduleSiteInfoRefresh();
 });
 
 const optionsButton = document.getElementById("options");
