@@ -1,6 +1,6 @@
 # Project status
 
-Updated 2026-12-11. `main` is synchronized at v1.3.4 (`git log` is authoritative).
+Updated 2026-12-11. `main` is synchronized at v1.4.0 (`git log` is authoritative).
 
 ## Development: cross-origin frame site controls
 
@@ -8,6 +8,10 @@ On `codex/iframe-site-controls`, a frame obtains its actual top-level hostname t
 
 ## Working baseline
 
+- **v1.4.0** (`<br>`-aware mixed-line safety + bulk dictionary UX):
+  - **`<br>`-aware mixed-line conflict guard**: `classifySafeDomContainer` now treats `<br>` elements as logical line breaks before checking `hasConflictingStrongLines`, so `<p>JA<br>ZH</p>` stays unstyled and intact instead of forcing one wrong font, while same-language `<br>` blocks still get styled (`tests/e2e/mixed_line_regression.py` 10/10 PASS).
+  - **Bulk personal dictionary import**: collapsible per-line batch import in `options.html` powered by pure `Config.parseBulkDictionaryLines` (NFKC normalization, deduplication, length/language sanitization, tested in unit + `v11_ui_features.py` 15/15 PASS).
+  - **Shortcut discoverability & manual cleanup**: popup displays the `Alt+Shift+C` site-toggle shortcut hint, and `content.js` exposes `CJKCF_CLEAR_ALL_MANUAL` to cleanly unwrap/clear all temporary marks on a page.
 - **v1.3.4** (iframe site controls + mixed-line safety):
   - **Top-level site controls in embedded frames**: disabling a top-level site now also disables and restores cross-origin iframes on that page; frame-level site toggles and global disable both apply cleanly, with backoff retry when the top host cannot be determined yet (`tests/e2e/iframe_site_controls.py` in CI).
   - **Mixed-line conflict guard in safe DOM mode**: when a single text node contains multiple lines with strong conflicting languages (e.g. a Japanese line and a Simplified Chinese line in one `<p>`), safe DOM mode leaves it unchanged instead of forcing a single wrong font, while preserving explicit `lang` attributes and manual overrides (`tests/e2e/mixed_line_regression.py` in CI).
@@ -31,7 +35,7 @@ On `codex/iframe-site-controls`, a frame obtains its actual top-level hostname t
   - Deleting site rules only clears manual marks produced by those rules, not unrelated temporary marks.
 - **v1.3.0** baseline: inspect toast, `Alt+Shift+C` site toggle, expanded Simplified-only (+65) and Traditional-only (`錄歷戶檔`) hints, 76 Japanese Shinjitai hints, cross-platform font presets, inline dictionary editing, counts/dirty badge, filters, live storage sync, sanitized rule imports, popup language summary & quick dictionary, 11 site adapters.
 - Local ready-to-load unpacked extension directory: `D:\My_Project_WithAI\CJK\cjk-context-font-r6-performance\dist\chromium`.
-- Formal archives in `dist/`: `cjk-context-font-1.3.4-chromium.zip` and `cjk-context-font-1.3.4-source.zip`.
+- Formal archives in `dist/`: `cjk-context-font-1.4.0-chromium.zip` and `cjk-context-font-1.4.0-source.zip`.
 
 ## Completed verification (2026-12-11, v1.3.3)
 

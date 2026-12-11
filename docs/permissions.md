@@ -1,6 +1,6 @@
 # Permissions
 
-The v1.3.4 manifest requests only these permissions:
+The v1.4.0 manifest requests only these permissions:
 
 - `storage`: save synchronized preferences and local dictionaries/site rules.
 - `contextMenus`: provide the optional right-click language and diagnostic actions.
