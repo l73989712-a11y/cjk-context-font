@@ -401,10 +401,25 @@
   // children (for example a <wbr> or a navigation span) when all CJK-bearing
   // descendants agree on one language. This keeps the DOM tree intact while
   // avoiding the old all-or-nothing skip for harmless child elements.
+  function extractLogicalLinesText(parent) {
+    if (!parent || !parent.querySelector?.("br")) return parent?.textContent ?? "";
+    const parts = [];
+    const walk = node => {
+      if (node.nodeType === Node.TEXT_NODE) {
+        parts.push(node.nodeValue ?? "");
+      } else if (node.nodeType === Node.ELEMENT_NODE) {
+        if (node.tagName === "BR") parts.push("\n");
+        else for (const child of node.childNodes) walk(child);
+      }
+    };
+    walk(parent);
+    return parts.join("");
+  }
+
   function classifySafeDomContainer(parent) {
     if (!parent || !parent.querySelectorAll) return null;
     diagnostics.increment("complexContainerAttempts");
-    const combinedText = parent.textContent ?? "";
+    const combinedText = extractLogicalLinesText(parent);
     if (!RE.cjk.test(combinedText)) {
       diagnostics.increment("complexContainerRejected");
       return null;
@@ -1683,6 +1698,24 @@
     if (message?.type === "CJKCF_RESCAN") {
       void reloadAndRescan();
       sendResponse({ ok: true });
+      return false;
+    }
+
+    if (message?.type === "CJKCF_CLEAR_ALL_MANUAL") {
+      const manualEls = [...document.querySelectorAll("[data-cjkcf-manual-language]")];
+      for (const el of manualEls) {
+        const parent = el.parentElement;
+        if (el.dataset.cjkcfWrapper === "1") {
+          el.replaceWith(document.createTextNode(el.textContent ?? ""));
+          parent?.normalize();
+        } else {
+          delete el.dataset.cjkcfManualLanguage;
+          clearAppliedElement(el);
+          delete el.dataset.cjkcfApplied;
+        }
+      }
+      if (manualEls.length > 0) void reloadAndRescan({ removeManual: true });
+      sendResponse({ ok: true, cleared: manualEls.length });
       return false;
     }
 

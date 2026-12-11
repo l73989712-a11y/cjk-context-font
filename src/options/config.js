@@ -191,6 +191,27 @@
     });
   }
 
+  function parseBulkDictionaryLines(text, { language = "ja", matchMode = "exact", host = "" } = {}) {
+    const cleanLang = cleanString(language, 20);
+    if (!LANGUAGES.has(cleanLang)) return [];
+    const normalizedMode = matchMode === "contains" ? "contains" : "exact";
+    const normalizedHost = cleanHost(host);
+    const rawLines = String(text ?? "").split(/\r\n|[\r\n]/u).slice(0, 500);
+    const candidates = [];
+    for (const line of rawLines) {
+      const term = cleanString(line, 160).normalize("NFKC").replace(/\s+/gu, " ");
+      if (!term) continue;
+      candidates.push({
+        term,
+        language: cleanLang,
+        matchMode: normalizedMode,
+        host: normalizedHost,
+        createdAt: Date.now()
+      });
+    }
+    return sanitizeDictionary(candidates);
+  }
+
   function mergeLocalData(current, incoming) {
     const existing = sanitizeLocalData(current);
     const imported = sanitizeLocalData(incoming);
@@ -209,6 +230,7 @@
     createBackup,
     parseBackup,
     parseRulesImport,
+    parseBulkDictionaryLines,
     mergeLocalData
   });
 });

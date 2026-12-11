@@ -141,3 +141,15 @@ test("parseRulesImport validates format and strips invalid entries", () => {
   assert.equal(parsed.dictionaryEntries[0].term, "紅蓮華");
   assert.throws(() => Config.parseRulesImport(JSON.stringify({ format: "wrong" })));
 });
+
+test("parseBulkDictionaryLines normalizes, deduplicates, and validates bulk entries", () => {
+  const entries = Config.parseBulkDictionaryLines("  紅蓮華 \n\n  星海社\n紅蓮華\n東京駅  ", {
+    language: "ja",
+    matchMode: "exact",
+    host: "HTTPS://www.bilibili.com/video/1"
+  });
+  assert.equal(entries.length, 3);
+  assert.deepEqual(entries.map(e => e.term), ["紅蓮華", "星海社", "東京駅"]);
+  assert.ok(entries.every(e => e.host === "www.bilibili.com" && e.language === "ja"));
+  assert.deepEqual(Config.parseBulkDictionaryLines("紅蓮華", { language: "en" }), []);
+});

@@ -118,6 +118,13 @@ def main() -> int:
                     )
                     opts.locator("#dictionaryFilter").fill("")
 
+                    # Test bulk dictionary add
+                    opts.locator("#bulkDictionaryPanel summary").click()
+                    opts.locator("#bulkDictionaryText").fill("東京駅\n図書館\n東京駅")
+                    opts.locator("#addBulkDictionary").click()
+                    opts.wait_for_timeout(250)
+                    checks["bulkDictionaryAddWorks"] = opts.locator("#dictionaryList .rule-item").count() == 4
+
                     # Test sanitized rule import via #importFile
                     opts.locator("#importFile").set_input_files(str(import_file))
                     opts.wait_for_timeout(400)
@@ -185,7 +192,7 @@ def main() -> int:
     except Exception as exc:
         result["error"] = repr(exc)
 
-    result["status"] = "PASS" if len(checks) == 14 and all(checks.values()) and not result.get("error") else "FAIL"
+    result["status"] = "PASS" if len(checks) == 15 and all(checks.values()) and not result.get("error") else "FAIL"
     write_json(args.output / "v11-ui.json", result)
     print(json.dumps(result, ensure_ascii=True), flush=True)
     return 0 if result["status"] == "PASS" else 1

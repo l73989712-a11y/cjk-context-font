@@ -257,6 +257,24 @@ async function addDictionaryEntry() {
   setStatus("已添加词典项。");
 }
 
+async function addBulkDictionaryEntries() {
+  const textarea = document.getElementById("bulkDictionaryText");
+  const entries = Config.parseBulkDictionaryLines(textarea?.value ?? "", {
+    language: document.getElementById("bulkDictionaryLanguage")?.value ?? "ja",
+    matchMode: document.getElementById("bulkDictionaryMatchMode")?.value ?? "exact",
+    host: document.getElementById("bulkDictionaryHost")?.value ?? ""
+  });
+  if (entries.length === 0) {
+    setStatus("请在文本框中每行输入至少一个有效词条。");
+    return;
+  }
+  localState = Config.mergeLocalData(localState, { dictionaryEntries: entries });
+  await chrome.storage.local.set({ dictionaryEntries: localState.dictionaryEntries });
+  if (textarea) textarea.value = "";
+  renderDictionary();
+  setStatus(`已批量添加 ${entries.length} 条词典项。`);
+}
+
 function playgroundContext() {
   const text = document.getElementById("playgroundText").value;
   const host = document.getElementById("playgroundHost").value.trim().toLowerCase();
@@ -507,6 +525,7 @@ async function clearLocalData() {
 }
 
 document.getElementById("addDictionary").addEventListener("click", addDictionaryEntry);
+document.getElementById("addBulkDictionary")?.addEventListener("click", addBulkDictionaryEntries);
 for (const id of ["dictionaryTerm", "dictionaryHost"]) {
   document.getElementById(id).addEventListener("keydown", event => {
     if (event.key === "Enter") {

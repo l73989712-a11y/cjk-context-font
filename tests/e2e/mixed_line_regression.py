@@ -15,6 +15,7 @@ def main():
         with tempfile.TemporaryDirectory(prefix='cjkcf-mixed-lines-') as tmp:
             root=Path(tmp);fixtures=root/'fixtures';fixtures.mkdir()
             (fixtures/'index.html').write_text(f'''<meta charset="utf-8"><p id="mixed">{JA}\n{ZH}</p>
+              <p id="mixedBr">{JA}<br>{ZH}</p><p id="sameBr">{JA}<br>日本語の動画を見ます。</p>
               <p id="same">{JA}\n日本語の動画を見ます。</p><p id="dynamic">{JA}</p>
               <p id="explicit" lang="ja">{JA}\n{ZH}</p>''',encoding='utf-8')
             with sync_playwright() as pw,serve_directory(fixtures) as base:
@@ -25,6 +26,8 @@ def main():
                     page.locator('#same[data-cjkcf-language="ja"]').wait_for(timeout=15000)
                     page.wait_for_timeout(1200)
                     checks['conflictingLinesLeftUnchanged']=page.locator('#mixed').get_attribute('data-cjkcf-applied') is None
+                    checks['conflictingBrLinesLeftUnchanged']=page.locator('#mixedBr').get_attribute('data-cjkcf-applied') is None and page.locator('#mixedBr br').count()==1
+                    checks['sameBrLinesStillApplied']=page.locator('#sameBr').get_attribute('data-cjkcf-language')=='ja'
                     checks['sameLanguageStillApplied']=page.locator('#same').get_attribute('data-cjkcf-language')=='ja'
                     checks['authoredLanguageHonored']=page.locator('#explicit').get_attribute('data-cjkcf-language')=='ja'
                     checks['textAndStructurePreserved']=page.locator('#mixed').evaluate('(e,text)=>e.textContent===text && e.childNodes.length===1',JA+'\n'+ZH)
@@ -42,7 +45,7 @@ def main():
                     checks['manualOverrideHonored']=page.locator('#mixed').get_attribute('data-cjkcf-manual-language')=='zh-Hans' and page.locator('#mixed').get_attribute('data-cjkcf-language')=='zh-Hans'
                     checks['noGeneratedWrappers']=page.locator('[data-cjkcf-wrapper]').count()==0
                 finally:ctx.close()
-        result['status']='PASS' if len(checks)==8 and all(checks.values()) else 'FAIL'
+        result['status']='PASS' if len(checks)==10 and all(checks.values()) else 'FAIL'
     except Exception as e:result['error']=repr(e)
     a.output.parent.mkdir(parents=True,exist_ok=True);write_json(a.output,result)
     print(json.dumps(result),flush=True);return 0 if result['status']=='PASS' else 1

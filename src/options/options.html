@@ -85,6 +85,16 @@
           <label>网站（留空为全局）<input id="dictionaryHost" type="text" placeholder="www.bilibili.com"></label>
           <button id="addDictionary" type="button">添加</button>
         </div>
+        <details id="bulkDictionaryPanel" class="experimental-box">
+          <summary>批量添加词典（每行一个词条）</summary>
+          <textarea id="bulkDictionaryText" rows="4" placeholder="每行输入一个词语或标题，例如：&#10;紅蓮華&#10;星海社&#10;東京駅"></textarea>
+          <div class="grid three-column-grid">
+            <label>批量语言<select id="bulkDictionaryLanguage"><option value="ja">日文</option><option value="zh-Hans">简体中文</option><option value="zh-Hant">繁体中文</option><option value="ko">韩文</option></select></label>
+            <label>匹配方式<select id="bulkDictionaryMatchMode"><option value="exact">完全匹配</option><option value="contains">包含匹配</option></select></label>
+            <label>网站（留空为全局）<input id="bulkDictionaryHost" type="text" placeholder="www.bilibili.com"></label>
+          </div>
+          <div class="compact-actions"><button id="addBulkDictionary" class="secondary" type="button">批量添加到个人词典</button></div>
+        </details>
         <input id="dictionaryFilter" class="filter-input" type="search" placeholder="筛选个人词典（按词语、语言或网站）" aria-label="筛选个人词典">
         <div id="dictionaryList" class="rule-list"></div>
       </section>
