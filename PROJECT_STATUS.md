@@ -1,6 +1,6 @@
 # Project status
 
-Updated 2026-12-11. `main` is synchronized at v1.6.0 (`git log` is authoritative).
+Updated 2026-12-11. `main` is synchronized at v1.7.0 (`git log` is authoritative).
 
 ## Development: cross-origin frame site controls
 
@@ -8,6 +8,11 @@ On `codex/iframe-site-controls`, a frame obtains its actual top-level hostname t
 
 ## Working baseline
 
+- **v1.7.0** (toolbar status badge + Playground quick-fix + TW/HK Traditional phrases):
+  - **Zero-permission toolbar badge**: `background.js` + top-frame `content.js` (`CJKCF_UPDATE_BADGE` via `sender.tab.id`) shows muted `OFF` when globally disabled, amber `暂停` when paused on the active site, and clears when active.
+  - **Playground quick-add-to-dictionary**: `#playgroundAddToDictionary` in `options.html` lets users turn any tested phrase into a personal dictionary entry in one click and re-runs classification immediately.
+  - **TW/HK Traditional web phrases**: +32 non-Japanese-overlapping Traditional Chinese phrases in `core.js` (`台灣`, `軟體`, `網路`, `瀏覽器`, `貼文`, `懶人包`, `開箱`, etc.).
+  - Verified: 64/64 unit tests, `v11_ui_features.py` 18/18, `manual_corrections.py` 17/17, `r4_chrome_ui_smoke.py` (real Chrome Stable) PASS.
 - **v1.6.0** (DOM hot-path perf + custom glyph preview + inline site-config editor):
   - **Large-page DOM hot-path optimization**: `applyClassification` skips redundant `clearAppliedElement` writes on fresh unstyled elements (~10 fewer DOM mutations per first-time node), and `closestAcrossShadowRoots` fast-paths direct `element.closest` on normal documents.
   - **Custom glyph comparison preview**: `#customPreviewText` in `options.html` updates all 8 CJK font preview cards simultaneously with user-typed characters (e.g. `直 骨 角 刃 誤 門 曜 邊 氣`) and restores default sentences when cleared.
@@ -45,7 +50,7 @@ On `codex/iframe-site-controls`, a frame obtains its actual top-level hostname t
   - Deleting site rules only clears manual marks produced by those rules, not unrelated temporary marks.
 - **v1.3.0** baseline: inspect toast, `Alt+Shift+C` site toggle, expanded Simplified-only (+65) and Traditional-only (`錄歷戶檔`) hints, 76 Japanese Shinjitai hints, cross-platform font presets, inline dictionary editing, counts/dirty badge, filters, live storage sync, sanitized rule imports, popup language summary & quick dictionary, 11 site adapters.
 - Local ready-to-load unpacked extension directory: `D:\My_Project_WithAI\CJK\cjk-context-font-r6-performance\dist\chromium`.
-- Formal archives in `dist/`: `cjk-context-font-1.6.0-chromium.zip` and `cjk-context-font-1.6.0-source.zip`.
+- Formal archives in `dist/`: `cjk-context-font-1.7.0-chromium.zip` and `cjk-context-font-1.7.0-source.zip`.
 
 ## Completed verification (2026-12-11, v1.3.3)
 

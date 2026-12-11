@@ -164,6 +164,13 @@ test("严格简体扩展字表提升中文短词识别且不误判日文汉字",
   assert.equal(Core.analyzeScripts("評価記事").simplifiedHints, 0);
 });
 
+test("台湾/香港高频繁体网络词可准确识别为繁体中文", () => {
+  for (const term of ["台灣軟體網路資訊", "瀏覽器檔案教學開箱", "討論區熱門精選貼文"]) {
+    const res = Core.classifyText(term, { ...base, recognitionMode: "balanced", acgTitleHeuristics: true });
+    assert.equal(res?.language, "zh-Hant", term);
+  }
+});
+
 test("字体栈解析只保留真实字体名", () => {
   assert.deepEqual(
     Core.parseFontFamilies('"Noto Sans JP", \'Yu Gothic\', sans-serif'),

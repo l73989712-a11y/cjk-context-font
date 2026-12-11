@@ -166,6 +166,13 @@ def main() -> int:
                     opts.locator("#siteConfigsList .rule-item").filter(has_text="example.jp").locator("select").first.select_option("false")
                     opts.wait_for_timeout(200)
                     checks["siteConfigAddAndEditWorks"] = added_ok and "已停用" in opts.locator("#siteConfigsList .rule-item").filter(has_text="example.jp").inner_text()
+
+                    # Test Playground quick-add-to-dictionary updates result immediately
+                    opts.locator("#playgroundText").fill("未知詞彙測試")
+                    opts.locator("#playgroundFixLanguage").select_option("zh-Hant")
+                    opts.locator("#playgroundAddToDictionary").click()
+                    opts.wait_for_timeout(250)
+                    checks["playgroundQuickAddWorks"] = '"user-dictionary-exact"' in opts.locator("#playgroundResult").inner_text()
                     opts.close()
 
                     # 2. Popup: language summary + quick dictionary add reflected on live page
@@ -210,7 +217,7 @@ def main() -> int:
     except Exception as exc:
         result["error"] = repr(exc)
 
-    result["status"] = "PASS" if len(checks) == 17 and all(checks.values()) and not result.get("error") else "FAIL"
+    result["status"] = "PASS" if len(checks) == 18 and all(checks.values()) and not result.get("error") else "FAIL"
     write_json(args.output / "v11-ui.json", result)
     print(json.dumps(result, ensure_ascii=True), flush=True)
     return 0 if result["status"] == "PASS" else 1

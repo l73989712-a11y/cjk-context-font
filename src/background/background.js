@@ -54,8 +54,51 @@ function versionLessThan(left, right) {
   return false;
 }
 
+async function syncGlobalBadge() {
+  if (!chrome.action?.setBadgeText) return;
+  try {
+    const { enabled = true } = await chrome.storage.sync.get({ enabled: true });
+    if (enabled === false) {
+      await chrome.action.setBadgeBackgroundColor({ color: "#64748b" });
+      await chrome.action.setBadgeText({ text: "OFF" });
+    } else {
+      await chrome.action.setBadgeText({ text: "" });
+    }
+  } catch {
+    // Ignore badge API errors on unsupported hosts.
+  }
+}
+
+async function updateTabBadge(tabId, { globalEnabled, siteEnabled }) {
+  if (!chrome.action?.setBadgeText || tabId == null) return;
+  try {
+    if (globalEnabled === false) {
+      await chrome.action.setBadgeBackgroundColor({ tabId, color: "#64748b" });
+      await chrome.action.setBadgeText({ tabId, text: "OFF" });
+    } else if (siteEnabled === false) {
+      await chrome.action.setBadgeBackgroundColor({ tabId, color: "#d97706" });
+      await chrome.action.setBadgeText({ tabId, text: "暂停" });
+    } else {
+      await chrome.action.setBadgeText({ tabId, text: "" });
+    }
+  } catch {
+    // Tab may already be closed.
+  }
+}
+
+chrome.storage?.onChanged?.addListener((changes, areaName) => {
+  if (areaName === "sync" && changes.enabled) {
+    void syncGlobalBadge();
+  }
+});
+
+chrome.runtime.onStartup?.addListener(() => {
+  void syncGlobalBadge();
+});
+
 chrome.runtime.onInstalled.addListener(details => {
   createMenus();
+  void syncGlobalBadge();
 
   /*
    * 0.2.2 是稳定性迁移：旧版可能保留“文本拆分”和 lang 写入设置。
@@ -258,6 +301,17 @@ function validateDictionaryEntry(rawEntry, sender) {
 }
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (message?.type === "CJKCF_UPDATE_BADGE") {
+    if (sender?.id === chrome.runtime.id && sender?.frameId === 0 && sender?.tab?.id != null) {
+      void updateTabBadge(sender.tab.id, {
+        globalEnabled: message.globalEnabled !== false,
+        siteEnabled: message.siteEnabled !== false
+      });
+    }
+    sendResponse({ ok: true });
+    return false;
+  }
+
   if (message?.type === "CJKCF_GET_TOP_HOST") {
     if (sender.id !== chrome.runtime.id || sender.tab?.id == null || sender.frameId === 0) {
       sendResponse({ ok: false });

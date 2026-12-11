@@ -1121,6 +1121,19 @@
     topSiteEnabled = IS_TOP_FRAME || Boolean(topHost && siteConfigs?.[topHost]?.enabled !== false);
   }
 
+  function reportBadgeState() {
+    if (!IS_TOP_FRAME) return;
+    try {
+      void chrome.runtime.sendMessage({
+        type: "CJKCF_UPDATE_BADGE",
+        globalEnabled: settings.enabled !== false,
+        siteEnabled: siteConfig.enabled !== false
+      }).catch?.(() => {});
+    } catch {
+      // Extension context may be invalidated during reload.
+    }
+  }
+
   function effectiveEnabled() {
     return settings.enabled && siteConfig.enabled !== false && topSiteEnabled;
   }
@@ -1184,6 +1197,7 @@
     // with a configuration already known to be superseded.
     if (pendingReload) return;
     document.documentElement.dataset.cjkcfEnabled = effectiveEnabled() ? "true" : "false";
+    reportBadgeState();
     if (effectiveEnabled()) {
       enqueueScan(document);
       observeRoot(document);
@@ -1808,6 +1822,7 @@
     await Promise.all([loadSettings(), loadLocalState()]);
     setCssVariables();
     document.documentElement.dataset.cjkcfEnabled = effectiveEnabled() ? "true" : "false";
+    reportBadgeState();
 
     updateDeveloperOverlay();
     if (!effectiveEnabled()) return;

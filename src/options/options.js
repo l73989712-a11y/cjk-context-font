@@ -325,6 +325,30 @@ function runPlayground() {
   document.getElementById("copyPlaygroundReport").disabled = false;
 }
 
+async function addPlaygroundTextToDictionary() {
+  const term = Core.normalizeDictionaryTerm(document.getElementById("playgroundText")?.value ?? "");
+  if (!term || term.length > 160) {
+    setStatus("请先在测试文本中输入 1–160 个字符的词语或标题。");
+    return;
+  }
+  const language = document.getElementById("playgroundFixLanguage")?.value || "ja";
+  const host = String(document.getElementById("playgroundHost")?.value ?? "")
+    .trim().toLowerCase().replace(/^https?:\/\//u, "").split("/")[0].replace(/^\.+|\.+$/gu, "");
+  const entry = {
+    id: crypto.randomUUID(),
+    term,
+    language,
+    matchMode: "exact",
+    host,
+    createdAt: Date.now()
+  };
+  localState = Config.mergeLocalData(localState, { dictionaryEntries: [entry] });
+  await chrome.storage.local.set({ dictionaryEntries: localState.dictionaryEntries });
+  renderDictionary();
+  runPlayground();
+  setStatus(`已将“${term.slice(0, 32)}”加入个人词典并重新运行识别。`);
+}
+
 async function copyPlaygroundReport() {
   if (!lastPlaygroundReport) runPlayground();
   try {
@@ -623,6 +647,7 @@ for (const button of document.querySelectorAll("[data-font-preset]")) {
 }
 document.getElementById("runPlayground").addEventListener("click", runPlayground);
 document.getElementById("copyPlaygroundReport").addEventListener("click", copyPlaygroundReport);
+document.getElementById("playgroundAddToDictionary")?.addEventListener("click", () => { void addPlaygroundTextToDictionary(); });
 for (const id of IDS) {
   const el = document.getElementById(id);
   if (!el) continue;
