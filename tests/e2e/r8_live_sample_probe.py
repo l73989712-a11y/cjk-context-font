@@ -126,6 +126,18 @@ def probe(pw, output, label, url, executable, settle_ms=2500, scrolls=0):
         started = time.perf_counter()
         response = page.goto(url, wait_until="domcontentloaded", timeout=30000)
         record["httpStatus"] = getattr(response, "status", None)
+        page.wait_for_timeout(1200)
+        challenge = page.evaluate("""() => {
+          const title = (document.title || '').toLowerCase();
+          const text = (document.body?.innerText || '').slice(0, 3000).toLowerCase();
+          return !!document.querySelector('#challenge-running,#cf-challenge-running,.cf-browser-verification') ||
+            ((title.includes('just a moment') || text.includes('正在进行安全验证') ||
+              text.includes('checking your browser')) && text.includes('cloudflare'));
+        }""")
+        if (record["httpStatus"] and record["httpStatus"] >= 400) or challenge:
+            record["note"] = "HTTP error or security challenge; target page not observed"
+            page.screenshot(path=str(output / f"{label}.png"), full_page=False)
+            return record
         if not ctx.service_workers:
             ctx.wait_for_event("serviceworker", timeout=10000)
         worker = ctx.service_workers[0] if ctx.service_workers else None

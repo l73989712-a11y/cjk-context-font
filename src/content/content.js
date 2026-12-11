@@ -379,6 +379,24 @@
     return languages.size > 1;
   }
 
+  // A chat response can contain separate languages in one text node. In safe
+  // mode we cannot style those lines separately without altering the DOM, so
+  // avoid imposing a single automatic font when strong line evidence conflicts.
+  function hasConflictingStrongLines(text, parent, combined) {
+    if (!combined || combined.source === "explicit" || combined.source === "markup" ||
+        !/[\r\n]/u.test(text) || text.length > 4096) return false;
+    const lines = text.split(/\r\n|[\r\n]/u, 33).filter(line => RE.cjk.test(line));
+    if (lines.length < 2) return false;
+    const languages = new Set();
+    for (const line of lines) {
+      const result = classifyText(line, parent);
+      if (result && (result.source === "script" || result.source === "automatic") &&
+          Number(result.confidence) >= 0.75) languages.add(result.language);
+      if (languages.size > 1) return true;
+    }
+    return false;
+  }
+
   // Stable mode may safely style an element containing transparent inline
   // children (for example a <wbr> or a navigation span) when all CJK-bearing
   // descendants agree on one language. This keeps the DOM tree intact while
@@ -392,7 +410,7 @@
       return null;
     }
     const combined = classifyText(combinedText, parent);
-    if (!combined) {
+    if (!combined || hasConflictingStrongLines(combinedText, parent, combined)) {
       diagnostics.increment("complexContainerRejected");
       return null;
     }
@@ -509,7 +527,7 @@
 
       diagnostics.increment("textNodesProcessed");
       const result = classifyText(text, parent);
-      if (result) {
+      if (result && !hasConflictingStrongLines(text, parent, result)) {
         applyClassification(parent, result, isSerif(parent), true);
       } else {
         clearStaleAutomaticClassification(parent);
