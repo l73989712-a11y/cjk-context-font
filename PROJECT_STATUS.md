@@ -1,6 +1,6 @@
 # Project status
 
-Updated 2026-12-11. `main` is synchronized at v1.5.0 (`git log` is authoritative).
+Updated 2026-12-11. `main` is synchronized at v1.6.0 (`git log` is authoritative).
 
 ## Development: cross-origin frame site controls
 
@@ -8,6 +8,11 @@ On `codex/iframe-site-controls`, a frame obtains its actual top-level hostname t
 
 ## Working baseline
 
+- **v1.6.0** (DOM hot-path perf + custom glyph preview + inline site-config editor):
+  - **Large-page DOM hot-path optimization**: `applyClassification` skips redundant `clearAppliedElement` writes on fresh unstyled elements (~10 fewer DOM mutations per first-time node), and `closestAcrossShadowRoots` fast-paths direct `element.closest` on normal documents.
+  - **Custom glyph comparison preview**: `#customPreviewText` in `options.html` updates all 8 CJK font preview cards simultaneously with user-typed characters (e.g. `直 骨 角 刃 誤 門 曜 邊 氣`) and restores default sentences when cleared.
+  - **Site-preference add & inline editor**: `#siteConfigsList` now supports adding hosts directly from Options and editing enabled/disabled + `defaultLanguage` inline without visiting each site.
+  - Verified: 63/63 unit tests, `v11_ui_features.py` 17/17, `manual_corrections.py` 17/17, `mixed_line_regression.py` 10/10, `r4_chrome_ui_smoke.py` (real Chrome Stable) PASS.
 - **v1.5.0** (popup clear-manual UX + dictionary copy + 4 new site adapters):
   - **Popup clear-all manual marks**: `CJKCF_GET_SITE_INFO` reports `manualCount`; popup reveals a contextual「清除本页临时标记 (N)」button only when temporary marks exist on the page, invoking `CJKCF_CLEAR_ALL_MANUAL` cleanly.
   - **Dictionary plain-text copy**: one-click「复制词表」in `options.html` (respects active filter) to pair with v1.4.0 bulk line import.
@@ -40,7 +45,7 @@ On `codex/iframe-site-controls`, a frame obtains its actual top-level hostname t
   - Deleting site rules only clears manual marks produced by those rules, not unrelated temporary marks.
 - **v1.3.0** baseline: inspect toast, `Alt+Shift+C` site toggle, expanded Simplified-only (+65) and Traditional-only (`錄歷戶檔`) hints, 76 Japanese Shinjitai hints, cross-platform font presets, inline dictionary editing, counts/dirty badge, filters, live storage sync, sanitized rule imports, popup language summary & quick dictionary, 11 site adapters.
 - Local ready-to-load unpacked extension directory: `D:\My_Project_WithAI\CJK\cjk-context-font-r6-performance\dist\chromium`.
-- Formal archives in `dist/`: `cjk-context-font-1.5.0-chromium.zip` and `cjk-context-font-1.5.0-source.zip`.
+- Formal archives in `dist/`: `cjk-context-font-1.6.0-chromium.zip` and `cjk-context-font-1.6.0-source.zip`.
 
 ## Completed verification (2026-12-11, v1.3.3)
 

@@ -1,4 +1,4 @@
-# CJK Context Font 1.5.0
+# CJK Context Font 1.6.0
 
 [English](README.en.md)
 
@@ -16,7 +16,7 @@
 
 **从发行包安装**：
 
-1. 从 GitHub Releases 下载 `cjk-context-font-1.5.0-chromium.zip`；
+1. 从 GitHub Releases 下载 `cjk-context-font-1.6.0-chromium.zip`；
 2. 完整解压；
 3. 打开 `chrome://extensions` 并启用开发者模式；
 4. 点击“加载未打包的扩展程序”；

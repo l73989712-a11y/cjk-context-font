@@ -344,7 +344,10 @@ function detectInstalledFont(fontFamily) {
 }
 
 function updateFontPreviews() {
+  const customText = String(document.getElementById("customPreviewText")?.value ?? "").trim();
   for (const preview of document.querySelectorAll("[data-preview-font]")) {
+    if (!preview.dataset.defaultText) preview.dataset.defaultText = preview.textContent ?? "";
+    preview.textContent = customText || preview.dataset.defaultText;
     const key = preview.dataset.previewFont;
     const input = document.getElementById(key);
     if (!input) continue;
@@ -400,14 +403,67 @@ function renderSiteConfigs() {
     details.textContent = `${config.enabled === false ? "已停用" : "已启用"} · 纯汉字：${LANGUAGE_NAMES[config.defaultLanguage ?? "auto"] ?? "自动判断"}`;
     main.append(heading, details);
 
-    item.append(main, createDeleteButton(async () => {
+    const controls = document.createElement("div");
+    controls.className = "item-controls";
+    const enabledSelect = document.createElement("select");
+    enabledSelect.className = "inline-select";
+    enabledSelect.setAttribute("aria-label", `${host} 启用状态`);
+    for (const [val, label] of [["true", "已启用"], ["false", "已停用"]]) {
+      const opt = document.createElement("option");
+      opt.value = val;
+      opt.textContent = label;
+      if ((config.enabled !== false ? "true" : "false") === val) opt.selected = true;
+      enabledSelect.append(opt);
+    }
+    enabledSelect.addEventListener("change", async () => {
+      localState.siteConfigs[host] = { ...config, enabled: enabledSelect.value !== "false" };
+      await chrome.storage.local.set({ siteConfigs: localState.siteConfigs });
+      renderSiteConfigs();
+      setStatus(`已更新 ${host} 的站点偏好。`);
+    });
+
+    const langSelect = document.createElement("select");
+    langSelect.className = "inline-select";
+    langSelect.setAttribute("aria-label", `${host} 纯汉字默认语言`);
+    for (const [code, label] of [["auto", "自动判断"], ["ja", "日文"], ["zh-Hans", "简体中文"], ["zh-Hant", "繁体中文"], ["ko", "韩文"]]) {
+      const opt = document.createElement("option");
+      opt.value = code;
+      opt.textContent = label;
+      if ((config.defaultLanguage ?? "auto") === code) opt.selected = true;
+      langSelect.append(opt);
+    }
+    langSelect.addEventListener("change", async () => {
+      localState.siteConfigs[host] = { ...config, defaultLanguage: langSelect.value };
+      await chrome.storage.local.set({ siteConfigs: localState.siteConfigs });
+      renderSiteConfigs();
+      setStatus(`已更新 ${host} 的纯汉字默认语言。`);
+    });
+
+    controls.append(enabledSelect, langSelect, createDeleteButton(async () => {
       delete localState.siteConfigs[host];
       await chrome.storage.local.set({ siteConfigs: localState.siteConfigs });
       renderSiteConfigs();
-      setStatus("已删除站点偏好。刷新对应网页后生效。");
+      setStatus("已删除站点偏好。");
     }));
+    item.append(main, controls);
     container.append(item);
   }
+}
+
+async function addSiteConfigEntry() {
+  const hostInput = document.getElementById("siteConfigHost");
+  const rawHost = String(hostInput?.value ?? "").trim().toLowerCase().replace(/^https?:\/\//u, "").split("/")[0].replace(/^\.+|\.+$/gu, "");
+  if (!rawHost || rawHost.length > 253) {
+    setStatus("请输入有效的网站域名，例如 www.bilibili.com。");
+    return;
+  }
+  const enabledVal = document.getElementById("siteConfigEnabled")?.value !== "false";
+  const defaultLanguage = document.getElementById("siteConfigLanguage")?.value ?? "auto";
+  localState.siteConfigs[rawHost] = { enabled: enabledVal, defaultLanguage };
+  await chrome.storage.local.set({ siteConfigs: localState.siteConfigs });
+  if (hostInput) hostInput.value = "";
+  renderSiteConfigs();
+  setStatus(`已保存 ${rawHost} 的站点偏好。`);
 }
 
 async function restore() {
@@ -554,6 +610,14 @@ for (const id of ["dictionaryTerm", "dictionaryHost"]) {
 }
 document.getElementById("dictionaryFilter")?.addEventListener("input", renderDictionary);
 document.getElementById("rulesFilter")?.addEventListener("input", renderRules);
+document.getElementById("customPreviewText")?.addEventListener("input", updateFontPreviews);
+document.getElementById("addSiteConfig")?.addEventListener("click", () => { void addSiteConfigEntry(); });
+document.getElementById("siteConfigHost")?.addEventListener("keydown", event => {
+  if (event.key === "Enter") {
+    event.preventDefault();
+    void addSiteConfigEntry();
+  }
+});
 for (const button of document.querySelectorAll("[data-font-preset]")) {
   button.addEventListener("click", () => applyFontPreset(button.dataset.fontPreset));
 }

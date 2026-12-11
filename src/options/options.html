@@ -11,7 +11,7 @@
     <div class="app-header-inner">
       <img class="brand-icon" src="icons/icon48.png" alt="">
       <div class="brand-copy">
-        <div class="brand-line"><h1>CJK Context Font</h1><span id="versionBadge" class="version-badge">v1.5.0</span></div>
+        <div class="brand-line"><h1>CJK Context Font</h1><span id="versionBadge" class="version-badge">v1.6.0</span></div>
         <p>按局部语境选择正确的中日韩字体。识别完全在浏览器本地完成。</p>
       </div>
     </div>
@@ -64,6 +64,7 @@
           <fieldset><legend>繁體中文</legend><label>無襯線<input id="zhHantSans" type="text"></label><label>襯線<input id="zhHantSerif" type="text"></label></fieldset>
           <fieldset><legend>한국어</legend><label>고딕<input id="koSans" type="text"></label><label>명조<input id="koSerif" type="text"></label></fieldset>
         </div>
+        <label>自定义字形对比文字（留空显示各语言默认例句）<input id="customPreviewText" type="text" maxlength="120" placeholder="例如：直 骨 角 刃 誤 門 曜 邊 氣 漢字"></label>
         <div class="font-preview-grid">
           <article class="font-preview-card"><strong>日文 · ゴシック</strong><p lang="ja" data-preview-font="jaSans">東京の空、残酷な天使のテーゼ。</p><span class="font-status" data-font-status="jaSans"></span></article>
           <article class="font-preview-card"><strong>日文 · 明朝</strong><p lang="ja" data-preview-font="jaSerif">東京の空、残酷な天使のテーゼ。</p><span class="font-status" data-font-status="jaSerif"></span></article>
@@ -117,7 +118,14 @@
         <h3>元素规则 <span id="rulesCount" class="count-badge">0</span></h3>
         <input id="rulesFilter" class="filter-input" type="search" placeholder="筛选元素规则（按网站、选择器或示例）" aria-label="筛选元素规则">
         <div id="rulesList" class="rule-list"></div>
-        <h3>站点偏好 <span id="siteConfigsCount" class="count-badge">0</span></h3><div id="siteConfigsList" class="rule-list"></div>
+        <h3>站点偏好 <span id="siteConfigsCount" class="count-badge">0</span></h3>
+        <div class="site-config-form">
+          <label>网站域名<input id="siteConfigHost" type="text" placeholder="例如：www.bilibili.com"></label>
+          <label>状态<select id="siteConfigEnabled"><option value="true">启用</option><option value="false">停用</option></select></label>
+          <label>纯汉字默认语言<select id="siteConfigLanguage"><option value="auto">自动判断</option><option value="ja">日文</option><option value="zh-Hans">简体中文</option><option value="zh-Hant">繁体中文</option><option value="ko">韩文</option></select></label>
+          <button id="addSiteConfig" class="secondary" type="button">保存站点偏好</button>
+        </div>
+        <div id="siteConfigsList" class="rule-list"></div>
       </section>
 
       <section id="data" class="card section-anchor">
@@ -134,7 +142,7 @@
         <div class="section-kicker">专家设置</div><h2>高级</h2>
         <label>忽略这些 CSS 选择器<textarea id="ignoreSelectors" rows="3"></textarea></label>
         <div class="grid"><label>最短文本长度<input id="minimumTextLength" type="number" min="1" max="100"></label><label>最长文本长度<input id="maximumTextLength" type="number" min="100" max="50000"></label></div>
-        <div class="about-panel"><img src="icons/icon48.png" alt=""><div><strong>CJK Context Font <span id="aboutVersion">1.5.0</span></strong><p>无遥测、无广告、无远程代码。权限仅用于保存设置和提供右键纠正菜单。</p></div></div>
+        <div class="about-panel"><img src="icons/icon48.png" alt=""><div><strong>CJK Context Font <span id="aboutVersion">1.6.0</span></strong><p>无遥测、无广告、无远程代码。权限仅用于保存设置和提供右键纠正菜单。</p></div></div>
       </section>
 
       <div class="actions sticky-actions"><button id="save" type="button">保存设置</button><button id="reset" class="secondary" type="button">恢复默认识别与字体</button><span id="dirtyBadge" class="dirty-badge" hidden>有未保存更改</span><span id="status" role="status" aria-live="polite"></span></div>

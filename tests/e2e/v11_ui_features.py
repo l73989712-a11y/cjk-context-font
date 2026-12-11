@@ -94,6 +94,14 @@ def main() -> int:
                     opts.wait_for_timeout(200)
                     checks["dirtyBadgeShowsAndClears"] = checks["dirtyBadgeShowsAndClears"] and not opts.locator("#dirtyBadge").is_visible()
 
+                    # Test custom preview text updates all 8 preview cards and restores defaults on clear
+                    opts.locator("#customPreviewText").fill("直骨角刃誤門")
+                    opts.wait_for_timeout(120)
+                    custom_ok = opts.locator('[data-preview-font="jaSans"]').inner_text() == "直骨角刃誤門"
+                    opts.locator("#customPreviewText").fill("")
+                    opts.wait_for_timeout(120)
+                    checks["customPreviewTextWorks"] = custom_ok and "東京" in opts.locator('[data-preview-font="jaSans"]').inner_text()
+
                     # Add dictionary entries (one via click, one via Enter) and test filter
                     opts.locator("#dictionaryTerm").fill("紅蓮華")
                     opts.locator("#addDictionary").click()
@@ -148,6 +156,16 @@ def main() -> int:
                     opts.locator("#rulesFilter").fill("live.test")
                     opts.wait_for_timeout(150)
                     checks["rulesFilterWorks"] = opts.locator("#rulesList .rule-item").count() == 1
+
+                    # Test adding and inline-editing site config in Options
+                    opts.locator("#siteConfigHost").fill("https://example.jp/path")
+                    opts.locator("#siteConfigLanguage").select_option("ja")
+                    opts.locator("#addSiteConfig").click()
+                    opts.wait_for_timeout(200)
+                    added_ok = "example.jp" in opts.locator("#siteConfigsList").inner_text()
+                    opts.locator("#siteConfigsList .rule-item").filter(has_text="example.jp").locator("select").first.select_option("false")
+                    opts.wait_for_timeout(200)
+                    checks["siteConfigAddAndEditWorks"] = added_ok and "已停用" in opts.locator("#siteConfigsList .rule-item").filter(has_text="example.jp").inner_text()
                     opts.close()
 
                     # 2. Popup: language summary + quick dictionary add reflected on live page
@@ -192,7 +210,7 @@ def main() -> int:
     except Exception as exc:
         result["error"] = repr(exc)
 
-    result["status"] = "PASS" if len(checks) == 15 and all(checks.values()) and not result.get("error") else "FAIL"
+    result["status"] = "PASS" if len(checks) == 17 and all(checks.values()) and not result.get("error") else "FAIL"
     write_json(args.output / "v11-ui.json", result)
     print(json.dumps(result, ensure_ascii=True), flush=True)
     return 0 if result["status"] == "PASS" else 1

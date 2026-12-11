@@ -1,4 +1,4 @@
-# CJK Context Font 1.5.0
+# CJK Context Font 1.6.0
 
 [中文说明](README.md)
 
@@ -16,7 +16,7 @@ A Chromium Manifest V3 extension that selects local fonts for Simplified Chinese
 
 **From a release archive:**
 
-1. Download `cjk-context-font-1.5.0-chromium.zip` from GitHub Releases, or build it locally with `npm run package`.
+1. Download `cjk-context-font-1.6.0-chromium.zip` from GitHub Releases, or build it locally with `npm run package`.
 2. Extract it completely.
 3. Open `chrome://extensions` and enable Developer mode.
 4. Choose **Load unpacked**.

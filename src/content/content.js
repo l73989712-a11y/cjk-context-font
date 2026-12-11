@@ -243,11 +243,14 @@
 
   // closest() does not cross shadow boundaries. Honor protected hosts as well.
   function closestAcrossShadowRoots(element, selector) {
-    for (let current = element; current; ) {
-      const match = current.closest(selector);
+    if (!element) return null;
+    const direct = element.closest(selector);
+    if (direct) return direct;
+    let root = element.getRootNode();
+    while (root instanceof ShadowRoot && root.host) {
+      const match = root.host.closest(selector);
       if (match) return match;
-      const root = current.getRootNode();
-      current = root instanceof ShadowRoot ? root.host : null;
+      root = root.host.getRootNode();
     }
     return null;
   }
@@ -335,7 +338,8 @@
       diagnostics.increment("applyOperations");
       return;
     }
-    clearAppliedElement(element);
+    const hadPrior = element.dataset.cjkcfApplied === "1" || Boolean(element.dataset.cjkcfLanguage);
+    if (hadPrior) clearAppliedElement(element);
     if (!result) return;
 
     const languageClass = classForLanguage(result.language);
