@@ -99,10 +99,15 @@ def main():
                     page.wait_for_timeout(300)
                     outer_toast = page.evaluate("()=>document.getElementById('cjkcf-toast-host')?.shadowRoot?.textContent || ''")
                     checks['inspectFindsAppliedDescendant'] = '识别结果：日文' in outer_toast
+                    checks['rubyHostParentStyledSafely'] = (
+                        page.locator('#rubyHost').get_attribute('data-cjkcf-language') == 'ja'
+                        and page.locator('#rubyHost ruby[data-cjkcf-applied], #rubyHost ruby [data-cjkcf-applied]').count() == 0
+                        and page.locator('#rubyHost rt').inner_text() == 'mode'
+                    )
                     command('#rubyHost', 'inspect')
                     page.wait_for_timeout(300)
                     ruby_host_toast = page.evaluate("()=>document.getElementById('cjkcf-toast-host')?.shadowRoot?.textContent || ''")
-                    checks['inspectReportsRubyReason'] = 'ruby' in ruby_host_toast
+                    checks['inspectRubyHostApplied'] = '识别结果：日文' in ruby_host_toast
                     worker.evaluate("""async()=>{const [tab]=await chrome.tabs.query({active:true,currentWindow:true});
                       return chrome.tabs.sendMessage(tab.id,{type:'CJKCF_TOGGLE_SITE'});}""")
                     page.wait_for_function("document.documentElement.dataset.cjkcfEnabled==='false'", timeout=8000)
@@ -122,7 +127,7 @@ def main():
                     ctx.close()
     except Exception as e:
         result['error'] = repr(e)
-    result['status'] = 'PASS' if len(checks) == 19 and all(checks.values()) and not result.get('error') else 'FAIL'
+    result['status'] = 'PASS' if len(checks) == 20 and all(checks.values()) and not result.get('error') else 'FAIL'
     write_json(args.output / 'manual.json', result)
     print(json.dumps(result, ensure_ascii=True), flush=True)
     return 0 if result['status'] == 'PASS' else 1

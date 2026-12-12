@@ -405,19 +405,39 @@
   // children (for example a <wbr> or a navigation span) when all CJK-bearing
   // descendants agree on one language. This keeps the DOM tree intact while
   // avoiding the old all-or-nothing skip for harmless child elements.
+  const RUBY_HOST_DISALLOWED_TAGS = new Set(["HTML", "BODY", "MAIN", "SECTION", "NAV", "FORM", "TABLE", "UL", "OL"]);
+  const RUBY_INLINE_TAGS = new Set(["RUBY", "RT", "RP", "RB"]);
+
   function extractLogicalLinesText(parent) {
-    if (!parent || !parent.querySelector?.("br")) return parent?.textContent ?? "";
+    if (!parent || !parent.querySelector?.("br,ruby,rt,rp")) return parent?.textContent ?? "";
     const parts = [];
     const walk = node => {
       if (node.nodeType === Node.TEXT_NODE) {
         parts.push(node.nodeValue ?? "");
       } else if (node.nodeType === Node.ELEMENT_NODE) {
         if (node.tagName === "BR") parts.push("\n");
+        else if (node.tagName === "RT" || node.tagName === "RP") return;
         else for (const child of node.childNodes) walk(child);
       }
     };
     walk(parent);
     return parts.join("");
+  }
+
+  function hasDirectCjkText(parent) {
+    for (const node of parent.childNodes) {
+      if (node.nodeType === Node.TEXT_NODE && RE.cjk.test(node.nodeValue ?? "")) return true;
+    }
+    return false;
+  }
+
+  function isSafeRubyAnnotationChild(parent, child, parentHasDirectCjk) {
+    if (!parentHasDirectCjk || !parent || !child) return false;
+    if (RUBY_HOST_DISALLOWED_TAGS.has(parent.tagName)) return false;
+    if (!RUBY_INLINE_TAGS.has(child.tagName)) return false;
+    if (child.hasAttribute("lang") || child.hasAttribute("dir") ||
+        child.hasAttribute("contenteditable") || child.dataset.cjkcfManualLanguage) return false;
+    return true;
   }
 
   function classifySafeDomContainer(parent) {
@@ -434,11 +454,15 @@
       return null;
     }
 
+    const parentHasDirectCjk = hasDirectCjkText(parent);
+
     // A nested element carrying CJK text can own a different style or
     // language. Keep the stable-mode escape hatch limited to transparent
-    // layout nodes such as <wbr>/<br>; rich children remain protected.
+    // layout nodes (<wbr>/<br>), recognized search highlights, and inline
+    // <ruby> annotations (never mutating the <ruby>/<rt>/<rp> nodes).
     for (const child of parent.querySelectorAll("*")) {
       if (child.tagName === "WBR" || child.tagName === "BR") continue;
+      if (isSafeRubyAnnotationChild(parent, child, parentHasDirectCjk)) continue;
       if (SiteAdapters.isSearchHighlight(parent, child, location.hostname) &&
           !shouldSkip(child) && !child.hasAttribute("lang") &&
           !child.hasAttribute("dir") && !child.hasAttribute("contenteditable") &&
@@ -458,7 +482,10 @@
       const owner = node.parentElement;
       const text = node.nodeValue ?? "";
       if (!owner || !RE.cjk.test(text)) continue;
-      if (SKIP_TAGS.has(owner.tagName) || isProtectedMutationArea(owner)) {
+      if (owner.closest?.("rt,rp")) continue;
+      const allowedRubyBase = isSafeRubyAnnotationChild(parent, owner, parentHasDirectCjk) &&
+        (owner.tagName === "RUBY" || owner.tagName === "RB");
+      if (!allowedRubyBase && (SKIP_TAGS.has(owner.tagName) || isProtectedMutationArea(owner))) {
         diagnostics.increment("complexContainerRejected");
         return null;
       }

@@ -1,6 +1,6 @@
 # Project status
 
-Updated 2026-12-12. `main` is synchronized at v1.8.1 (`git log` is authoritative).
+Updated 2026-12-12. `main` is synchronized at v1.9.0 (`git log` is authoritative).
 
 ## Development: cross-origin frame site controls
 
@@ -8,6 +8,9 @@ On `codex/iframe-site-controls`, a frame obtains its actual top-level hostname t
 
 ## Working baseline
 
+- **v1.9.0** (safe parent styling around `<ruby>` / Katakana Terminator annotations):
+  - **Ruby-host safe parent styling**: `classifySafeDomContainer` now allows non-structural text containers that hold direct CJK text alongside inline `<ruby>`/`<rt>`/`<rp>`/`<rb>` annotations (such as YouTube/Niconico Japanese titles annotated by Katakana Terminator) to receive the appropriate language font class on the outer container, while ignoring `<rt>`/`<rp>` during text extraction and never mutating or marking any `<ruby>`/`<rt>`/`<rp>` DOM node. Standalone `<ruby>` elements remain untouched.
+  - Verified: 65/65 unit tests, `test_extension.py`, `test_loaded_extension.py`, `manual_corrections.py` 20/20, `r4_browser_matrix.py` (Chromium 32/32 & Edge 32/32), `r4_chrome_ui_smoke.py` (real Chrome Stable) PASS.
 - **v1.8.1** (user-feedback fixes: Bilibili search suggestions & accurate inspect diagnostics):
   - **Bilibili search suggestion & keyword highlight fix**: `SiteAdapters.isSearchHighlight` now supports `em.suggest_high_light` across `*.bilibili.com`, and `classifySafeDomContainer` allows neutral fallback Han runs (up to 4 chars, or up to 8 inside a search highlight, e.g. `<em>日本語</em>を話そう`) inside strong Japanese containers.
   - **Accurate right-click inspect diagnostics**: `inspectAtContext` now checks applied descendants (fixing YouTube outer `<a>`/`<h3>` right-clicks) and reports the real reason + snippet when unstyled (`ruby`/katakana-script child, nested inline elements, conflicting multi-line languages, or pure-Han insufficient evidence).
@@ -58,7 +61,7 @@ On `codex/iframe-site-controls`, a frame obtains its actual top-level hostname t
   - Deleting site rules only clears manual marks produced by those rules, not unrelated temporary marks.
 - **v1.3.0** baseline: inspect toast, `Alt+Shift+C` site toggle, expanded Simplified-only (+65) and Traditional-only (`錄歷戶檔`) hints, 76 Japanese Shinjitai hints, cross-platform font presets, inline dictionary editing, counts/dirty badge, filters, live storage sync, sanitized rule imports, popup language summary & quick dictionary, 11 site adapters.
 - Local ready-to-load unpacked extension directory: `D:\My_Project_WithAI\CJK\cjk-context-font-r6-performance\dist\chromium`.
-- Formal archives in `dist/`: `cjk-context-font-1.8.1-chromium.zip` and `cjk-context-font-1.8.1-source.zip`.
+- Formal archives in `dist/`: `cjk-context-font-1.9.0-chromium.zip` and `cjk-context-font-1.9.0-source.zip`.
 
 ## Completed verification (2026-12-11, v1.3.3)
 
