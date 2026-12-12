@@ -25,7 +25,9 @@ def main():
                 <pre><span id="code">日本語の動画を見ます</span></pre>
                 <ruby><span id="ruby">日本語</span><rt>にほんご</rt></ruby>
                 <div contenteditable="true"><span id="editable">日本語の動画を見ます</span></div>
-                <div data-cjkcf-ignore="true"><span id="ignored">日本語の動画を見ます</span></div>''', encoding='utf-8')
+                <div data-cjkcf-ignore="true"><span id="ignored">日本語の動画を見ます</span></div>
+                <a id="outerLink" href="#x"><span id="innerJa">残酷な天使のテーゼ</span></a>
+                <p id="rubyHost">朝4時から<ruby data-kt-generated="true">モード<rt>mode</rt></ruby>で勉強する</p>''', encoding='utf-8')
             with sync_playwright() as pw, serve_directory(fixtures) as base:
                 ctx = pw.chromium.launch_persistent_context(str(root/'profile'), executable_path=args.chromium,
                     headless=False, chromium_sandbox=True,
@@ -93,6 +95,14 @@ def main():
                     page.wait_for_timeout(300)
                     protected_toast = page.evaluate("()=>document.getElementById('cjkcf-toast-host')?.shadowRoot?.textContent || ''")
                     checks['inspectProtectedToast'] = '受保护区域' in protected_toast
+                    command('#outerLink', 'inspect')
+                    page.wait_for_timeout(300)
+                    outer_toast = page.evaluate("()=>document.getElementById('cjkcf-toast-host')?.shadowRoot?.textContent || ''")
+                    checks['inspectFindsAppliedDescendant'] = '识别结果：日文' in outer_toast
+                    command('#rubyHost', 'inspect')
+                    page.wait_for_timeout(300)
+                    ruby_host_toast = page.evaluate("()=>document.getElementById('cjkcf-toast-host')?.shadowRoot?.textContent || ''")
+                    checks['inspectReportsRubyReason'] = 'ruby' in ruby_host_toast
                     worker.evaluate("""async()=>{const [tab]=await chrome.tabs.query({active:true,currentWindow:true});
                       return chrome.tabs.sendMessage(tab.id,{type:'CJKCF_TOGGLE_SITE'});}""")
                     page.wait_for_function("document.documentElement.dataset.cjkcfEnabled==='false'", timeout=8000)
@@ -112,7 +122,7 @@ def main():
                     ctx.close()
     except Exception as e:
         result['error'] = repr(e)
-    result['status'] = 'PASS' if len(checks) == 17 and all(checks.values()) and not result.get('error') else 'FAIL'
+    result['status'] = 'PASS' if len(checks) == 19 and all(checks.values()) and not result.get('error') else 'FAIL'
     write_json(args.output / 'manual.json', result)
     print(json.dumps(result, ensure_ascii=True), flush=True)
     return 0 if result['status'] == 'PASS' else 1

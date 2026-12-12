@@ -173,11 +173,19 @@
   }
 
   function isSearchHighlight(parent, child, host) {
-    return normalizeHost(host) === "search.bilibili.com" &&
-      parent?.tagName === "H3" &&
-      parent.matches(".bili-video-card__info--tit") &&
-      child?.parentElement === parent &&
-      child.matches("em.keyword");
+    if (!parent || !child || child.parentElement !== parent) return false;
+    const normalized = normalizeHost(host);
+    if (normalized === "search.bilibili.com" &&
+        parent.tagName === "H3" &&
+        parent.matches(".bili-video-card__info--tit") &&
+        child.matches("em.keyword")) {
+      return true;
+    }
+    if ((normalized === "bilibili.com" || normalized.endsWith(".bilibili.com")) &&
+        child.matches("em.suggest_high_light")) {
+      return true;
+    }
+    return false;
   }
 
   return Object.freeze({ ADAPTERS, GENERIC, resolve, roleFor, isSearchHighlight });

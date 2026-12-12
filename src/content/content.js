@@ -463,7 +463,7 @@
         return null;
       }
       const result = classifyText(text, owner);
-      if (result) childResults.push(result);
+      if (result) childResults.push({ ...result, _inHighlight: SiteAdapters.isSearchHighlight(parent, owner, location.hostname) });
       else {
         const hanCount = (text.match(/[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/gu) || []).length;
         const kanaCount = (text.match(/[\u3040-\u30ff\u31f0-\u31ff\uff66-\uff9d]/gu) || []).length;
@@ -480,10 +480,13 @@
     const weakPureHanConflicts = conflicts.length > 0 &&
       combined.language === "ja" &&
       combined.reason === "kana-or-japanese-mark" &&
-      conflicts.every(result =>
-        result.reason === "document-lang" &&
-        Number(result.scriptStats?.han ?? 0) <= 2
-      );
+      conflicts.every(result => {
+        const han = Number(result.scriptStats?.han ?? 0);
+        const neutralHan = Number(result.scriptStats?.simplifiedHints ?? 0) === 0 &&
+          Number(result.scriptStats?.traditionalHints ?? 0) === 0;
+        if (result.reason === "document-lang" && han <= 2) return true;
+        return result.source === "fallback" && neutralHan && (han <= 4 || (result._inHighlight && han <= 8));
+      });
     if (conflicts.length > 0 && !weakPureHanConflicts) {
       diagnostics.increment("complexContainerLanguageConflict");
       return null;
@@ -1553,7 +1556,12 @@
       showToast("当前位置未找到可识别的 CJK 文本元素。", 3600);
       return;
     }
-    const appliedEl = target.closest?.('[data-cjkcf-applied="1"]') ?? (target.dataset?.cjkcfApplied === "1" ? target : null);
+    let appliedEl = target.closest?.('[data-cjkcf-applied="1"]') ?? (target.dataset?.cjkcfApplied === "1" ? target : null);
+    if (!appliedEl && target.querySelectorAll) {
+      const descendants = [...target.querySelectorAll('[data-cjkcf-applied="1"]')];
+      const uniqueLangs = new Set(descendants.map(el => el.dataset?.cjkcfLanguage).filter(Boolean));
+      if (uniqueLangs.size === 1) appliedEl = descendants[0];
+    }
     if (appliedEl?.dataset?.cjkcfLanguage) {
       const lang = appliedEl.dataset.cjkcfLanguage;
       const langLabel = INSPECT_LANGUAGE_NAMES[lang] ?? lang;
@@ -1574,9 +1582,26 @@
       showToast("当前元素不含中日韩文字，无需处理。", 3600);
       return;
     }
-    showToast(effectiveEnabled()
-      ? "未应用字体（纯汉字证据不足或低于识别阈值；可通过右键或词典手动指定）。"
-      : "当前网站已停用 CJK Context Font。", 4200);
+    if (!effectiveEnabled()) {
+      showToast("当前网站已停用 CJK Context Font。", 4200);
+      return;
+    }
+    const snippet = sample.length > 18 ? `${sample.slice(0, 18)}…` : sample;
+    if (target.querySelector?.('ruby,rt,rp,[data-kt-generated="true"]')) {
+      showToast(`未应用「${snippet}」（含 ruby 注音/片假名脚本节点，稳定模式默认保护跳过）。`, 4800);
+      return;
+    }
+    const onlyChildIsText = target.childNodes.length === 1 && target.firstChild?.nodeType === Node.TEXT_NODE;
+    if (settings.safeDomMode && !onlyChildIsText) {
+      showToast(`未应用「${snippet}」（含嵌套子元素，稳定模式保守跳过；可右键手动指定）。`, 4800);
+      return;
+    }
+    const dryRun = classifyText(sample, target);
+    if (dryRun && hasConflictingStrongLines(extractLogicalLinesText(target), target, dryRun)) {
+      showToast(`未应用「${snippet}」（含多语言冲突换行，稳定模式保持原样）。`, 4800);
+      return;
+    }
+    showToast(`未应用「${snippet}」（纯汉字证据不足或低于识别阈值；可通过右键或词典手动指定）。`, 4500);
   }
 
   async function toggleCurrentSite() {

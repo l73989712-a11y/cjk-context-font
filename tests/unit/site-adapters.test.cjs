@@ -45,4 +45,10 @@ test("search highlight scope is host, title and direct keyword child only", () =
   assert.equal(Adapters.isSearchHighlight(title,child,"search.bilibili.com.example.org"),false);
   assert.equal(Adapters.isSearchHighlight(title,{...child,parentElement:{}}, "search.bilibili.com"),false);
   assert.equal(Adapters.isSearchHighlight(title,{...child,matches:()=>false}, "search.bilibili.com"),false);
+
+  const suggestRow = { tagName: "DIV", matches: () => false };
+  const suggestEm = { parentElement: suggestRow, matches: s => s === "em.suggest_high_light" };
+  assert.equal(Adapters.isSearchHighlight(suggestRow, suggestEm, "www.bilibili.com"), true);
+  assert.equal(Adapters.isSearchHighlight(suggestRow, suggestEm, "search.bilibili.com"), true);
+  assert.equal(Adapters.isSearchHighlight(suggestRow, suggestEm, "bilibili.com.example.org"), false);
 });
